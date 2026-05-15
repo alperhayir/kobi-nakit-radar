@@ -1,267 +1,610 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer 
-} from 'recharts';
-import { 
-  Wallet, TrendingDown, TrendingUp, Sparkles, AlertCircle, Lock, Mail, LogOut 
-} from 'lucide-react';
-
-// Firebase bağlantımız
+import React, { useState, useEffect, useRef } from 'react';
 import { auth } from './firebase';
-import { 
-  signInWithEmailAndPassword, 
+import {
+  signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
-  signInWithPopup,
   GoogleAuthProvider,
-  onAuthStateChanged, 
-  signOut 
-} from 'firebase/auth';
+  signInWithPopup,
+  onAuthStateChanged,
+  signOut,
+  RecaptchaVerifier,
+  signInWithPhoneNumber,
+} from "firebase/auth";
+import emailjs from '@emailjs/browser';
+import { motion, AnimatePresence } from "framer-motion";
+import { Mail, Lock, Eye, EyeOff, ChevronRight, ShieldCheck, ArrowLeft, TrendingUp, RotateCcw, Phone } from "lucide-react";
+import Dashboard from "./Dashboard";
+import BackgroundAnimation from "./BackgroundAnimation";
 
-// Veri dosyamız
-import data from './data.json';
+// ── EmailJS Yapılandırması — emailjs.com'dan alın (ücretsiz) ───────
+const EMAILJS_SERVICE_ID  = "service_rlszd6m";   // ← kendi Service ID'niz
+const EMAILJS_TEMPLATE_ID = "template_6d8oxxg";  // ← kendi Template ID'niz
+const EMAILJS_PUBLIC_KEY  = "nehGcyJyDJnoDpa2_"; // ← kendi Public Key'iniz
+// Template değişkenleri: {{to_email}}, {{otp_code}}, {{app_name}}
+// ────────────────────────────────────────────────────────────────────
+
+const stagger = {
+  hidden: {},
+  visible: { transition: { staggerChildren: 0.07, delayChildren: 0.05 } },
+};
+const fadeUp = {
+  hidden: { opacity: 0, y: 18 },
+  visible: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 380, damping: 28 } },
+};
+
+/* ─── Yükleme Geçiş Ekranı ─── */
+function LoadingScreen() {
+  return (
+    <motion.div
+      key="loading"
+      initial={{ opacity: 1 }}
+      exit={{ opacity: 0, scale: 1.05 }}
+      transition={{ duration: 0.7, ease: "easeInOut" }}
+      className="fixed inset-0 z-50 bg-[#0A1628] flex flex-col items-center justify-center"
+    >
+      <BackgroundAnimation />
+      <div className="relative z-10 flex flex-col items-center gap-7">
+        <motion.div
+          initial={{ scale: 0.3, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ type: "spring", stiffness: 280, damping: 20 }}
+          className="relative w-24 h-24"
+        >
+          <motion.div className="absolute inset-0 bg-amber-500/20 rounded-full"
+            animate={{ scale: [1, 2, 1], opacity: [0.5, 0, 0.5] }}
+            transition={{ duration: 1.8, repeat: Infinity }} />
+          <motion.div className="absolute inset-0 bg-amber-500/10 rounded-full"
+            animate={{ scale: [1, 2.8, 1], opacity: [0.4, 0, 0.4] }}
+            transition={{ duration: 1.8, repeat: Infinity, delay: 0.4 }} />
+          <div className="relative bg-amber-500/10 border border-amber-500/30 w-24 h-24 rounded-full flex items-center justify-center">
+            <motion.div animate={{ rotate: [0, 360] }} transition={{ duration: 1.5, repeat: Infinity, ease: "linear" }}>
+              <TrendingUp className="w-10 h-10 text-amber-400" />
+            </motion.div>
+          </div>
+        </motion.div>
+
+        <motion.div
+          className="w-52 h-[3px] bg-white/8 rounded-full overflow-hidden"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.2 }}
+        >
+          <motion.div
+            className="h-full bg-gradient-to-r from-amber-500 to-amber-300 rounded-full"
+            initial={{ width: "0%" }}
+            animate={{ width: "100%" }}
+            transition={{ duration: 2.2, ease: "easeInOut", delay: 0.1 }}
+          />
+        </motion.div>
+
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.35 }}
+          className="text-center space-y-1"
+        >
+          <p className="text-white font-black text-lg tracking-tight">NAKİT RADAR</p>
+          <p className="text-slate-500 text-[10px] font-bold uppercase tracking-[0.2em]">Hazırlanıyor…</p>
+        </motion.div>
+      </div>
+    </motion.div>
+  );
+}
 
 function App() {
-  // --- STATE'LER ---
-  const [user, setUser] = useState(null);
-  const [isSignUp, setIsSignUp] = useState(false);
+  const [step, setStep] = useState(1);
+  const [authMethod, setAuthMethod] = useState("email"); // "email" | "phone"
+  const [isRegister, setIsRegister] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [authError, setAuthError] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [aiAnalysis, setAiAnalysis] = useState("");
-  const [aiLoading, setAiLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [otp, setOtp] = useState("");
+  const [generatedOtp, setGeneratedOtp] = useState("");
+  const [phone, setPhone] = useState("");
+  const [smsOtp, setSmsOtp] = useState("");
+  const [confirmationResult, setConfirmationResult] = useState(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [errorKey, setErrorKey] = useState(0);
+  const [user, setUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [showTransition, setShowTransition] = useState(false);
+  const isOtpFlow = useRef(false);
+  const recaptchaVerifierRef = useRef(null);
 
-  // --- OTURUM KONTROLÜ ---
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
-      setLoading(false);
+    const unsubscribe = onAuthStateChanged(auth, (u) => {
+      if (!isOtpFlow.current) {
+        setUser(u ?? null);
+      }
+      setAuthReady(true);
     });
     return () => unsubscribe();
   }, []);
 
-  // --- GOOGLE GİRİŞ ---
-  const handleGoogleSignIn = async () => {
-    const provider = new GoogleAuthProvider();
+  const triggerError = (msg) => { setError(msg); setErrorKey(k => k + 1); };
+  const genCode = () => String(Math.floor(100000 + Math.random() * 900000));
+
+  const loginWithTransition = (u) => {
+    setShowTransition(true);
+    setTimeout(() => {
+      isOtpFlow.current = false;
+      setUser(u);
+      setShowTransition(false);
+    }, 2600);
+  };
+
+  // --- GOOGLE ---
+  const handleGoogleAuth = async () => {
     try {
-      await signInWithPopup(auth, provider);
+      isOtpFlow.current = true;
+      const result = await signInWithPopup(auth, new GoogleAuthProvider());
+      loginWithTransition(result.user);
     } catch (err) {
-      setAuthError("Google bağlantısı başarısız: " + err.message);
+      isOtpFlow.current = false;
+      triggerError("Google hatası: " + err.message);
     }
   };
 
-  // --- E-POSTA GİRİŞ / KAYIT ---
-  const handleAuth = async (e) => {
-    e.preventDefault();
-    setAuthError("");
+  // --- E-POSTA ---
+  const handleEmailSubmit = async () => {
+    setError("");
+    setLoading(true);
     try {
-      if (isSignUp) {
+      isOtpFlow.current = true;
+      if (isRegister) {
         await createUserWithEmailAndPassword(auth, email, password);
       } else {
         await signInWithEmailAndPassword(auth, email, password);
       }
+      const code = genCode();
+      setGeneratedOtp(code);
+      await emailjs.send(
+        EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID,
+        { to_email: email, otp_code: code, app_name: "Nakit Radar" },
+        EMAILJS_PUBLIC_KEY
+      );
+      setStep(2);
     } catch (err) {
-      setAuthError(err.message);
+      isOtpFlow.current = false;
+      if (err?.status !== undefined) {
+        triggerError("E-posta gönderilemedi. EmailJS yapılandırmasını kontrol edin.");
+      } else {
+        triggerError("Bilgiler hatalı veya hesap zaten mevcut.");
+      }
+    } finally { setLoading(false); }
+  };
+
+  const finalizeAuth = () => {
+    if (otp === generatedOtp) {
+      setGeneratedOtp("");
+      loginWithTransition(auth.currentUser);
+    } else {
+      triggerError("Hatalı kod! Lütfen e-postanızı kontrol edin.");
     }
   };
 
-  // --- ÇIKIŞ ---
-  const handleLogout = async () => {
-    await signOut(auth);
+  const resendOtp = async () => {
+    setError("");
+    setLoading(true);
+    try {
+      const code = genCode();
+      setGeneratedOtp(code);
+      setOtp("");
+      await emailjs.send(
+        EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID,
+        { to_email: email, otp_code: code, app_name: "Nakit Radar" },
+        EMAILJS_PUBLIC_KEY
+      );
+    } catch { triggerError("Kod gönderilemedi."); }
+    finally { setLoading(false); }
   };
 
-  // --- AI ANALİZ (SIMULASYON) ---
-  const runAiAnalysis = () => {
-    setAiLoading(true);
-    setTimeout(() => {
-      setAiAnalysis("Analiz: Nakit akışınız Mayıs sonu için dengeli görünüyor. Ancak 20 Mayıs'taki gider artışına karşı 15.000 TL yedek akçe ayırmanız önerilir.");
-      setAiLoading(false);
-    }, 2500);
+  // --- TELEFON ---
+  const setupRecaptcha = () => {
+    if (!recaptchaVerifierRef.current) {
+      recaptchaVerifierRef.current = new RecaptchaVerifier(auth, "recaptcha-container", {
+        size: "invisible",
+        callback: () => {},
+      });
+    }
   };
 
-  if (loading) return null;
+  const handlePhoneSubmit = async () => {
+    setError("");
+    setLoading(true);
+    try {
+      isOtpFlow.current = true;
+      setupRecaptcha();
+      const formatted = phone.startsWith("+") ? phone : `+90${phone.replace(/^0/, "")}`;
+      const result = await signInWithPhoneNumber(auth, formatted, recaptchaVerifierRef.current);
+      setConfirmationResult(result);
+      setStep(2);
+    } catch (err) {
+      isOtpFlow.current = false;
+      triggerError("SMS gönderilemedi. Numaranızı kontrol edin veya Firebase Phone Auth'u etkinleştirin.");
+      recaptchaVerifierRef.current?.clear();
+      recaptchaVerifierRef.current = null;
+    } finally { setLoading(false); }
+  };
 
-  // --- EĞER GİRİŞ YAPILMAMIŞSA (AUTH EKRANI) ---
-  if (!user) {
-    return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4 font-sans">
-        <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md p-8 border border-slate-200">
-          <div className="text-center mb-8">
-            <h1 className="text-3xl font-black text-slate-900 tracking-tight">
-              {isSignUp ? "Hesap Oluştur" : "Hoş Geldiniz"}
-            </h1>
-            <p className="text-slate-400 text-[10px] mt-2 font-black uppercase tracking-[0.2em]">
-              NAKİT RADAR AI SİSTEMİ
-            </p>
-          </div>
+  const finalizeSmsAuth = async () => {
+    if (!confirmationResult) return;
+    setLoading(true);
+    try {
+      const result = await confirmationResult.confirm(smsOtp);
+      loginWithTransition(result.user);
+    } catch {
+      triggerError("Hatalı SMS kodu! Tekrar deneyin.");
+    } finally { setLoading(false); }
+  };
 
-          <form onSubmit={handleAuth} className="space-y-4">
-            <div className="relative">
-              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
-              <input 
-                type="email" placeholder="E-posta" value={email} required
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-600 outline-none transition-all"
-              />
-            </div>
-            <div className="relative">
-              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
-              <input 
-                type="password" placeholder="Şifre (Min. 6 Karakter)" value={password} required
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-600 outline-none transition-all"
-              />
-            </div>
-            
-            {authError && (
-              <div className="bg-red-50 p-3 rounded-lg flex items-center gap-2 border border-red-100 animate-pulse">
-                <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0" />
-                <p className="text-red-600 text-[10px] font-bold uppercase">{authError}</p>
-              </div>
-            )}
-            
-            <button className="w-full bg-blue-600 hover:bg-blue-700 text-white font-black py-4 rounded-xl shadow-lg transition-all active:scale-95 uppercase tracking-widest">
-              {isSignUp ? "Sisteme Kaydol" : "Panel Girişi"}
-            </button>
-          </form>
+  const resendSms = async () => {
+    setSmsOtp("");
+    recaptchaVerifierRef.current?.clear();
+    recaptchaVerifierRef.current = null;
+    setConfirmationResult(null);
+    await handlePhoneSubmit();
+  };
 
-          <div className="relative my-6 text-center">
-            <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-slate-100"></span></div>
-            <span className="relative bg-white px-4 text-slate-400 text-[10px] font-black uppercase">Veya</span>
-          </div>
+  const goBackToStep1 = () => {
+    isOtpFlow.current = false;
+    signOut(auth);
+    setStep(1);
+    setError("");
+    setOtp("");
+    setSmsOtp("");
+    setConfirmationResult(null);
+    recaptchaVerifierRef.current?.clear();
+    recaptchaVerifierRef.current = null;
+  };
 
-          <button 
-            onClick={handleGoogleSignIn}
-            className="w-full bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold py-3 rounded-xl flex items-center justify-center gap-3 transition-all active:scale-95 shadow-sm"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24">
-              <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
-              <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
-              <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" fill="#FBBC05"/>
-              <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
-            </svg>
-            Google ile Devam Et
-          </button>
+  const isAuthScreen = !user && !showTransition;
 
-          <p className="mt-8 text-center text-xs font-bold text-slate-500 uppercase">
-            {isSignUp ? "Hesabınız var mı?" : "Hesabınız yok mu?"}
-            <button 
-              onClick={() => { setIsSignUp(!isSignUp); setAuthError(""); }}
-              className="text-blue-600 ml-2 hover:underline tracking-tighter"
-            >
-              {isSignUp ? "ŞİMDİ GİRİŞ YAP" : "HEMEN KAYDOL"}
-            </button>
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  // --- GİRİŞ YAPILMIŞSA (DASHBOARD) ---
   return (
-    <div className="min-h-screen bg-[#f8fafc] p-6 lg:p-10 font-sans text-slate-900">
-      
-      {/* HEADER */}
-      <header className="mb-10 flex flex-col md:flex-row justify-between items-center bg-white p-6 rounded-[2rem] shadow-sm border border-slate-200 gap-4">
-        <div className="flex items-center gap-4">
-          <div className="bg-blue-600 p-3 rounded-2xl shadow-lg shadow-blue-100">
-            <TrendingUp className="text-white w-6 h-6" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-black tracking-tighter italic">NAKİT <span className="text-blue-600">RADAR</span></h1>
-            <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded flex items-center gap-1 w-fit">
-              <div className="w-1 h-1 bg-emerald-500 rounded-full animate-pulse"></div> BULUT SİSTEMİ AKTİF
-            </span>
-          </div>
-        </div>
+    <div className={`min-h-screen bg-[#0A1628] font-sans text-white ${(user && !showTransition) ? "" : "flex items-center justify-center p-4 overflow-hidden relative"}`}>
 
-        <div className="flex items-center gap-4">
-          <div className="text-right hidden sm:block">
-            <p className="text-xs font-black uppercase text-slate-900">{user.displayName || user.email.split('@')[0]}</p>
-            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Yönetici</p>
-          </div>
-          <button 
-            onClick={handleLogout}
-            className="group flex items-center gap-2 text-xs font-black text-slate-400 hover:text-red-600 bg-slate-50 hover:bg-red-50 p-3 rounded-2xl transition-all uppercase tracking-tighter"
+      {/* 3D arka plan animasyonu */}
+      {(!user || showTransition) && <BackgroundAnimation />}
+
+      {/* Arka plan blob'ları */}
+      {isAuthScreen && <>
+        <motion.div
+          className="absolute w-[600px] h-[600px] bg-amber-500/6 rounded-full blur-[150px] pointer-events-none"
+          animate={{ x: [0, 80, -50, 0], y: [0, -60, 80, 0] }}
+          transition={{ duration: 24, repeat: Infinity, ease: "easeInOut" }}
+          style={{ top: "-20%", left: "-15%" }}
+        />
+        <motion.div
+          className="absolute w-[500px] h-[500px] bg-blue-900/15 rounded-full blur-[130px] pointer-events-none"
+          animate={{ x: [0, -60, 40, 0], y: [0, 70, -40, 0] }}
+          transition={{ duration: 30, repeat: Infinity, ease: "easeInOut" }}
+          style={{ bottom: "-10%", right: "-10%" }}
+        />
+        <motion.div
+          className="absolute w-72 h-72 bg-amber-600/5 rounded-full blur-[90px] pointer-events-none"
+          animate={{ x: [0, 30, -20, 0], y: [0, -40, 30, 0] }}
+          transition={{ duration: 18, repeat: Infinity, ease: "easeInOut" }}
+          style={{ top: "45%", right: "10%" }}
+        />
+      </>}
+
+      {/* Invisible reCAPTCHA konteyneri (telefon doğrulama için) */}
+      <div id="recaptcha-container" />
+
+      <AnimatePresence mode="wait">
+        {!authReady || showTransition ? (
+          <LoadingScreen key="transition" />
+        ) : user ? (
+          <Dashboard key="dashboard" user={user} />
+        ) : (
+          <motion.div
+            key="auth"
+            initial={{ opacity: 0, y: 48, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -30, scale: 0.94 }}
+            transition={{ type: "spring", stiffness: 260, damping: 26 }}
+            className="bg-[#0C1829] border border-[#1E3A5F] p-8 rounded-[2.5rem] w-full max-w-md shadow-2xl relative overflow-hidden"
           >
-            <LogOut className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-            Çıkış Yap
-          </button>
-        </div>
-      </header>
+            {/* Kart iç glow */}
+            <div className="absolute inset-0 rounded-[2.5rem] bg-gradient-to-br from-amber-500/4 via-transparent to-blue-900/6 pointer-events-none" />
+            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-48 h-px bg-gradient-to-r from-transparent via-amber-500/30 to-transparent" />
 
-      {/* STAT CARDS */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
-        <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-slate-100">
-          <div className="p-4 bg-blue-50 text-blue-600 rounded-2xl w-fit mb-4"><Wallet className="w-6 h-6" /></div>
-          <p className="text-xs font-black text-slate-400 uppercase tracking-[0.2em] mb-1">Net Kasa</p>
-          <h2 className="text-3xl font-black italic">₺ 125.000</h2>
-        </div>
-        <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-slate-100">
-          <div className="p-4 bg-rose-50 text-rose-600 rounded-2xl w-fit mb-4"><TrendingDown className="w-6 h-6" /></div>
-          <p className="text-xs font-black text-slate-400 uppercase tracking-[0.2em] mb-1">Giderler</p>
-          <h2 className="text-3xl font-black italic">₺ 185.000</h2>
-        </div>
-        <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-slate-100">
-          <div className="p-4 bg-emerald-50 text-emerald-600 rounded-2xl w-fit mb-4"><TrendingUp className="w-6 h-6" /></div>
-          <p className="text-xs font-black text-slate-400 uppercase tracking-[0.2em] mb-1">Gelirler</p>
-          <h2 className="text-3xl font-black italic">₺ 175.000</h2>
-        </div>
-      </div>
+            <AnimatePresence mode="wait">
+              {step === 1 ? (
 
-      {/* GRAPH & AI */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
-        <div className="lg:col-span-2 bg-white p-8 rounded-[2.5rem] shadow-sm border border-slate-100 min-h-[450px]">
-          <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest mb-8 border-l-4 border-blue-600 pl-4">Finansal Projeksiyon</h3>
-          <div className="h-[350px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={data}>
-                <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="tarih" axisLine={false} tickLine={false} tick={{fill: '#94a3b8', fontSize: 10, fontWeight: 900}} dy={10} />
-                <YAxis axisLine={false} tickLine={false} tick={{fill: '#94a3b8', fontSize: 10, fontWeight: 900}} />
-                <Tooltip contentStyle={{borderRadius: '20px', border: 'none', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)'}} />
-                <Line type="monotone" name="Gelir" dataKey="gelir" stroke="#10b981" strokeWidth={5} dot={{r: 6, fill: '#10b981', strokeWidth: 3, stroke: '#fff'}} />
-                <Line type="monotone" name="Gider" dataKey="gider" stroke="#f43f5e" strokeWidth={5} dot={{r: 6, fill: '#f43f5e', strokeWidth: 3, stroke: '#fff'}} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
+                /* ── FORM ── */
+                <motion.div
+                  key={`form-${isRegister}-${authMethod}`}
+                  variants={stagger}
+                  initial="hidden"
+                  animate="visible"
+                  exit={{ opacity: 0, x: -40, transition: { duration: 0.18 } }}
+                  className="space-y-5"
+                >
+                  {/* Logo + Başlık */}
+                  <motion.div variants={fadeUp} className="text-center space-y-3 pb-1">
+                    <div className="relative w-16 h-16 mx-auto">
+                      <motion.div className="absolute inset-0 bg-amber-500/20 rounded-full" animate={{ scale: [1, 1.8, 1], opacity: [0.4, 0, 0.4] }} transition={{ duration: 3, repeat: Infinity }} />
+                      <motion.div className="absolute inset-0 bg-amber-500/10 rounded-full" animate={{ scale: [1, 2.4, 1], opacity: [0.3, 0, 0.3] }} transition={{ duration: 3, repeat: Infinity, delay: 0.5 }} />
+                      <div className="relative bg-amber-500/10 border border-amber-500/25 w-16 h-16 rounded-full flex items-center justify-center">
+                        <motion.div animate={{ rotate: [0, 360] }} transition={{ duration: 12, repeat: Infinity, ease: "linear" }}>
+                          <TrendingUp className="w-7 h-7 text-amber-400" />
+                        </motion.div>
+                      </div>
+                    </div>
+                    <div>
+                      <motion.h2 key={String(isRegister)} initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} className="text-2xl font-black tracking-tighter">
+                        {isRegister ? "YENİ HESAP" : "HESABA GİRİŞ"}
+                      </motion.h2>
+                      <p className="text-slate-600 text-[10px] font-bold uppercase tracking-widest mt-1">NAKİT RADAR · FİNANS PLATFORMU</p>
+                    </div>
+                  </motion.div>
 
-        <div className="bg-slate-900 p-8 rounded-[2.5rem] shadow-2xl flex flex-col justify-between relative overflow-hidden">
-          <div className="absolute -top-24 -right-24 w-64 h-64 bg-blue-600 rounded-full opacity-20 blur-[80px]"></div>
-          <div>
-            <div className="flex items-center gap-3 mb-8 bg-slate-800/50 w-fit px-4 py-2 rounded-2xl border border-slate-700">
-              <Sparkles className="w-4 h-4 text-blue-400 animate-pulse" />
-              <h3 className="text-[10px] font-black text-white uppercase tracking-[0.3em]">AGENTIC AI</h3>
-            </div>
-            <p className="text-slate-400 text-sm mb-10 leading-relaxed font-bold italic">
-              "Verilerinizi Gemini motoruyla tarıyoruz. Nakit krizlerini henüz oluşmadan tespit edelim."
-            </p>
-            {aiAnalysis && (
-              <div className="bg-white/5 backdrop-blur-md p-6 rounded-3xl border border-white/10 mb-8 animate-in slide-in-from-bottom-4 duration-700">
-                <p className="text-blue-400 text-xs font-black mb-2 uppercase tracking-widest underline">Yapay Zeka Raporu:</p>
-                <p className="text-white text-sm font-bold italic leading-relaxed">"{aiAnalysis}"</p>
-              </div>
-            )}
-          </div>
-          <button 
-            onClick={runAiAnalysis}
-            disabled={aiLoading}
-            className="w-full bg-blue-600 hover:bg-blue-500 text-white font-black py-5 rounded-2xl transition-all flex items-center justify-center gap-3 disabled:opacity-50 shadow-xl shadow-blue-900/20"
-          >
-            {aiLoading ? (
-               <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-            ) : (
-              <Sparkles className="w-5 h-5" />
-            )}
-            <span className="uppercase tracking-[0.1em]">{aiLoading ? "Analiz Ediliyor..." : "Derin Analizi Başlat"}</span>
-          </button>
-        </div>
-      </div>
+                  {/* Yöntem seçici: E-posta / Telefon */}
+                  <motion.div variants={fadeUp} className="flex bg-[#071020] rounded-2xl p-1 gap-1">
+                    {[{ id: "email", label: "E-posta", Icon: Mail }, { id: "phone", label: "Telefon", Icon: Phone }].map(({ id, label, Icon }) => (
+                      <button
+                        key={id}
+                        onClick={() => { setAuthMethod(id); setError(""); }}
+                        className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${authMethod === id ? "bg-amber-500 text-[#0A1628] shadow-md" : "text-slate-500 hover:text-slate-300"}`}
+                      >
+                        <Icon className="w-3.5 h-3.5" /> {label}
+                      </button>
+                    ))}
+                  </motion.div>
 
-      <footer className="mt-12 text-center">
-        <p className="text-[9px] text-slate-400 font-black uppercase tracking-[0.4em] opacity-50">&copy; 2026 KOBİ NAKİT RADAR AI - GOOGLE AI HACKATHON</p>
-      </footer>
+                  {authMethod === "email" ? (
+                    /* E-posta alanları */
+                    <motion.div variants={fadeUp} className="space-y-3">
+                      <div className="relative">
+                        <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-slate-500" />
+                        <input
+                          type="email" placeholder="E-posta adresi" value={email}
+                          onChange={e => setEmail(e.target.value)}
+                          onKeyDown={e => e.key === "Enter" && handleEmailSubmit()}
+                          className="w-full bg-[#071020]/80 border border-[#1E3A5F] p-4 pl-11 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm placeholder:text-slate-600"
+                        />
+                      </div>
+                      <div className="relative">
+                        <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-slate-500" />
+                        <input
+                          type={showPassword ? "text" : "password"} placeholder="Şifre" value={password}
+                          onChange={e => setPassword(e.target.value)}
+                          onKeyDown={e => e.key === "Enter" && handleEmailSubmit()}
+                          className="w-full bg-[#071020]/80 border border-[#1E3A5F] p-4 pl-11 pr-12 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm placeholder:text-slate-600"
+                        />
+                        <button type="button" onClick={() => setShowPassword(s => !s)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-600 hover:text-slate-400 transition-colors">
+                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </motion.div>
+                  ) : (
+                    /* Telefon alanı */
+                    <motion.div variants={fadeUp} className="space-y-2">
+                      <div className="flex gap-2 items-stretch">
+                        <div className="flex items-center gap-1.5 bg-[#071020]/80 border border-[#1E3A5F] px-3 rounded-2xl text-sm font-bold text-slate-300 whitespace-nowrap">
+                          🇹🇷 +90
+                        </div>
+                        <div className="relative flex-1">
+                          <Phone className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                          <input
+                            type="tel" placeholder="5XX XXX XX XX" value={phone}
+                            onChange={e => setPhone(e.target.value.replace(/\D/g, ""))}
+                            onKeyDown={e => e.key === "Enter" && handlePhoneSubmit()}
+                            maxLength={10}
+                            className="w-full bg-[#071020]/80 border border-[#1E3A5F] p-4 pl-11 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm placeholder:text-slate-600"
+                          />
+                        </div>
+                      </div>
+                      <p className="text-slate-600 text-[10px] font-bold pl-1">Başında 0 olmadan, 10 haneli numaranızı girin</p>
+                    </motion.div>
+                  )}
+
+                  {/* Hata */}
+                  <AnimatePresence>
+                    {error && (
+                      <motion.p key={errorKey} initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1, x: [0, -10, 10, -8, 8, -4, 4, 0] }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}
+                        className="text-red-400 text-[10px] font-bold text-center uppercase tracking-widest bg-red-500/8 border border-red-500/20 py-2.5 px-4 rounded-xl">{error}</motion.p>
+                    )}
+                  </AnimatePresence>
+
+                  {/* Ana Buton */}
+                  <motion.div variants={fadeUp}>
+                    <motion.button
+                      whileHover={{ scale: 1.02, boxShadow: "0 0 35px rgba(245,158,11,0.28)" }}
+                      whileTap={{ scale: 0.97 }}
+                      onClick={authMethod === "email" ? handleEmailSubmit : handlePhoneSubmit}
+                      disabled={loading}
+                      className="w-full bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-[#0A1628] p-4 rounded-2xl font-black flex items-center justify-center gap-2 transition-colors text-sm tracking-wide"
+                    >
+                      <AnimatePresence mode="wait">
+                        {loading ? (
+                          <motion.div key="dots" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex gap-1.5">
+                            {[0, 1, 2].map(i => (
+                              <motion.div key={i} className="w-2 h-2 bg-[#0A1628] rounded-full" animate={{ y: [0, -8, 0] }} transition={{ duration: 0.55, repeat: Infinity, delay: i * 0.13 }} />
+                            ))}
+                          </motion.div>
+                        ) : (
+                          <motion.span key="lbl" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex items-center gap-2">
+                            {authMethod === "phone" ? "SMS GÖNDER" : isRegister ? "KAYIT OL" : "GİRİŞ YAP"} <ChevronRight className="w-4 h-4" />
+                          </motion.span>
+                        )}
+                      </AnimatePresence>
+                    </motion.button>
+                  </motion.div>
+
+                  {/* Ayraç */}
+                  <motion.div variants={fadeUp} className="relative">
+                    <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-[#1A2235]" /></div>
+                    <span className="relative bg-[#0C1829] px-4 text-slate-600 text-[10px] font-bold uppercase mx-auto flex w-fit">veya</span>
+                  </motion.div>
+
+                  {/* Google */}
+                  <motion.div variants={fadeUp}>
+                    <motion.button
+                      whileHover={{ scale: 1.02, boxShadow: "0 4px 24px rgba(0,0,0,0.3)" }}
+                      whileTap={{ scale: 0.97 }}
+                      onClick={handleGoogleAuth}
+                      className="w-full bg-white/95 hover:bg-white border border-slate-200 text-slate-800 font-black py-4 rounded-2xl flex items-center justify-center gap-3 transition-colors shadow-sm text-sm"
+                    >
+                      <svg width="18" height="18" viewBox="0 0 24 24">
+                        <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+                        <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+                        <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" fill="#FBBC05"/>
+                        <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+                      </svg>
+                      GOOGLE İLE GİRİŞ YAP
+                    </motion.button>
+                  </motion.div>
+
+                  {/* Kayıt / Giriş geçişi (sadece e-posta modunda) */}
+                  {authMethod === "email" && (
+                    <motion.p variants={fadeUp} className="text-center text-[10px] font-bold text-slate-600">
+                      {isRegister ? "HESABINIZ VAR MI?" : "HESABINIZ YOK MU?"}
+                      <motion.button whileTap={{ scale: 0.92 }} onClick={() => { setIsRegister(s => !s); setError(""); }}
+                        className="text-amber-400 ml-2 hover:text-amber-300 hover:underline transition-colors">
+                        {isRegister ? "GİRİŞ YAP" : "HEMEN KAYDOL"}
+                      </motion.button>
+                    </motion.p>
+                  )}
+                </motion.div>
+
+              ) : authMethod === "phone" ? (
+
+                /* ── SMS OTP ── */
+                <motion.div
+                  key="sms-otp"
+                  initial={{ opacity: 0, x: 60 }}
+                  animate={{ opacity: 1, x: 0, transition: { type: "spring", stiffness: 300, damping: 28 } }}
+                  exit={{ opacity: 0, x: 60 }}
+                  className="space-y-6 text-center"
+                >
+                  <motion.button whileTap={{ scale: 0.88 }} onClick={goBackToStep1}
+                    className="absolute top-8 left-8 text-slate-500 hover:text-amber-400 transition-colors">
+                    <ArrowLeft className="w-5 h-5" />
+                  </motion.button>
+
+                  <motion.div initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 380, damping: 22, delay: 0.1 }}
+                    className="relative w-20 h-20 mx-auto">
+                    <motion.div className="absolute inset-0 bg-blue-500/20 rounded-full" animate={{ scale: [1, 1.7, 1], opacity: [0.5, 0, 0.5] }} transition={{ duration: 2.2, repeat: Infinity }} />
+                    <motion.div className="absolute inset-0 bg-blue-500/10 rounded-full" animate={{ scale: [1, 2.2, 1], opacity: [0.4, 0, 0.4] }} transition={{ duration: 2.2, repeat: Infinity, delay: 0.4 }} />
+                    <div className="relative bg-blue-500/10 border border-blue-500/30 w-20 h-20 rounded-full flex items-center justify-center">
+                      <Phone className="text-blue-400 w-9 h-9" />
+                    </div>
+                  </motion.div>
+
+                  <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.18 }}>
+                    <h2 className="text-2xl font-black">SMS DOĞRULAMA</h2>
+                    <p className="text-slate-500 text-sm mt-1">
+                      <span className="text-blue-400 font-bold">+90{phone}</span> numarasına SMS gönderildi.
+                    </p>
+                  </motion.div>
+
+                  <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.26 }}>
+                    <input
+                      type="text" inputMode="numeric" maxLength={6} placeholder="000000" value={smsOtp}
+                      onChange={e => setSmsOtp(e.target.value.replace(/\D/g, ""))}
+                      onKeyDown={e => e.key === "Enter" && finalizeSmsAuth()}
+                      className="w-full bg-[#071020]/90 border-2 border-[#1E3A5F] p-5 rounded-2xl text-center text-4xl font-black tracking-[0.5em] outline-none focus:border-blue-500 focus:shadow-[0_0_24px_rgba(59,130,246,0.18)] transition-all text-blue-400"
+                    />
+                  </motion.div>
+
+                  <AnimatePresence>
+                    {error && (
+                      <motion.p key={errorKey} initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1, x: [0, -10, 10, -8, 8, -4, 4, 0] }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}
+                        className="text-red-400 text-[10px] font-bold uppercase tracking-widest bg-red-500/8 border border-red-500/20 py-2.5 rounded-xl">{error}</motion.p>
+                    )}
+                  </AnimatePresence>
+
+                  <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.34 }} className="space-y-3">
+                    <motion.button
+                      whileHover={{ scale: 1.02, boxShadow: "0 0 32px rgba(59,130,246,0.3)" }}
+                      whileTap={{ scale: 0.97 }}
+                      onClick={finalizeSmsAuth}
+                      disabled={loading}
+                      className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white p-4 rounded-2xl font-black uppercase tracking-widest transition-colors text-sm"
+                    >
+                      {loading ? (
+                        <div className="flex gap-1.5 justify-center">
+                          {[0, 1, 2].map(i => <motion.div key={i} className="w-2 h-2 bg-white rounded-full" animate={{ y: [0, -8, 0] }} transition={{ duration: 0.55, repeat: Infinity, delay: i * 0.13 }} />)}
+                        </div>
+                      ) : "DOĞRULAMAYI TAMAMLA"}
+                    </motion.button>
+                    <motion.button whileTap={{ scale: 0.95 }} onClick={resendSms} disabled={loading}
+                      className="flex items-center gap-1.5 mx-auto text-slate-600 hover:text-blue-400 text-[10px] font-bold uppercase tracking-widest transition-colors disabled:opacity-40">
+                      <RotateCcw className="w-3 h-3" /> SMS Tekrar Gönder
+                    </motion.button>
+                  </motion.div>
+                </motion.div>
+
+              ) : (
+
+                /* ── E-POSTA OTP ── */
+                <motion.div
+                  key="email-otp"
+                  initial={{ opacity: 0, x: 60 }}
+                  animate={{ opacity: 1, x: 0, transition: { type: "spring", stiffness: 300, damping: 28 } }}
+                  exit={{ opacity: 0, x: 60 }}
+                  className="space-y-6 text-center"
+                >
+                  <motion.button whileTap={{ scale: 0.88 }} onClick={goBackToStep1}
+                    className="absolute top-8 left-8 text-slate-500 hover:text-amber-400 transition-colors">
+                    <ArrowLeft className="w-5 h-5" />
+                  </motion.button>
+
+                  <motion.div initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 380, damping: 22, delay: 0.1 }}
+                    className="relative w-20 h-20 mx-auto">
+                    <motion.div className="absolute inset-0 bg-amber-500/20 rounded-full" animate={{ scale: [1, 1.7, 1], opacity: [0.5, 0, 0.5] }} transition={{ duration: 2.2, repeat: Infinity }} />
+                    <motion.div className="absolute inset-0 bg-amber-500/10 rounded-full" animate={{ scale: [1, 2.2, 1], opacity: [0.4, 0, 0.4] }} transition={{ duration: 2.2, repeat: Infinity, delay: 0.4 }} />
+                    <div className="relative bg-amber-500/10 border border-amber-500/30 w-20 h-20 rounded-full flex items-center justify-center">
+                      <ShieldCheck className="text-amber-400 w-9 h-9" />
+                    </div>
+                  </motion.div>
+
+                  <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.18 }}>
+                    <h2 className="text-2xl font-black">E-POSTA DOĞRULAMA</h2>
+                    <p className="text-slate-500 text-sm mt-1">
+                      <span className="text-amber-400 font-bold">{email}</span> adresine 6 haneli kod gönderildi.
+                    </p>
+                  </motion.div>
+
+                  <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.26 }}>
+                    <input
+                      type="text" inputMode="numeric" maxLength={6} placeholder="000000" value={otp}
+                      onChange={e => setOtp(e.target.value.replace(/\D/g, ""))}
+                      onKeyDown={e => e.key === "Enter" && finalizeAuth()}
+                      className="w-full bg-[#071020]/90 border-2 border-[#1E3A5F] p-5 rounded-2xl text-center text-4xl font-black tracking-[0.5em] outline-none focus:border-amber-500 focus:shadow-[0_0_24px_rgba(245,158,11,0.18)] transition-all text-amber-400"
+                    />
+                  </motion.div>
+
+                  <AnimatePresence>
+                    {error && (
+                      <motion.p key={errorKey} initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1, x: [0, -10, 10, -8, 8, -4, 4, 0] }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}
+                        className="text-red-400 text-[10px] font-bold uppercase tracking-widest bg-red-500/8 border border-red-500/20 py-2.5 rounded-xl">{error}</motion.p>
+                    )}
+                  </AnimatePresence>
+
+                  <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.34 }} className="space-y-3">
+                    <motion.button
+                      whileHover={{ scale: 1.02, boxShadow: "0 0 32px rgba(245,158,11,0.28)" }}
+                      whileTap={{ scale: 0.97 }}
+                      onClick={finalizeAuth}
+                      className="w-full bg-amber-500 hover:bg-amber-400 text-[#0A1628] p-4 rounded-2xl font-black uppercase tracking-widest transition-colors text-sm"
+                    >
+                      DOĞRULAMAYI TAMAMLA
+                    </motion.button>
+                    <motion.button whileTap={{ scale: 0.95 }} onClick={resendOtp} disabled={loading}
+                      className="flex items-center gap-1.5 mx-auto text-slate-600 hover:text-amber-400 text-[10px] font-bold uppercase tracking-widest transition-colors disabled:opacity-40">
+                      <RotateCcw className="w-3 h-3" /> Kodu Tekrar Gönder
+                    </motion.button>
+                  </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
