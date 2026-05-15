@@ -13,7 +13,11 @@ import {
 import emailjs from '@emailjs/browser';
 import { motion, AnimatePresence } from "framer-motion";
 import { Mail, Lock, Eye, EyeOff, ChevronRight, ShieldCheck, ArrowLeft, TrendingUp, RotateCcw, Phone } from "lucide-react";
-import Dashboard from "./Dashboard";
+import { Routes, Route } from "react-router-dom";
+import Dashboard, { OzetSayfasi } from "./Dashboard";
+import NakitAkisi from "./NakitAkisi";
+import Islemler from "./Islemler";
+import VeriGirisi from "./VeriGirisi";
 import BackgroundAnimation from "./BackgroundAnimation";
 
 // ── EmailJS Yapılandırması — emailjs.com'dan alın (ücretsiz) ───────
@@ -296,7 +300,15 @@ function App() {
         {!authReady || showTransition ? (
           <LoadingScreen key="transition" />
         ) : user ? (
-          <Dashboard key="dashboard" user={user} />
+          <Routes>
+            <Route element={<Dashboard user={user} />}>
+              <Route index element={<OzetSayfasi />} />
+              <Route path="/nakit-akisi" element={<NakitAkisi />} />
+              <Route path="/islemler" element={<Islemler />} />
+              <Route path="/veri-girisi" element={<VeriGirisi />} />
+              <Route path="*" element={<OzetSayfasi />} />
+            </Route>
+          </Routes>
         ) : (
           <motion.div
             key="auth"

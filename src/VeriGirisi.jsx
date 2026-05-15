@@ -1,0 +1,489 @@
+import React, { useState, useRef } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  PlusCircle, Pencil, Trash2, X, Upload, Search,
+  ArrowUpRight, ArrowDownRight, Calendar, Filter,
+  Building2, Banknote, ShoppingCart, CheckCircle2
+} from "lucide-react";
+
+const fmt = (n) =>
+  new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 }).format(n);
+
+const KATEGORILER = ["Kira", "Maaş", "Tedarikçi", "Satış", "Fatura", "Diğer"];
+const DURUMLAR = ["Kesin", "Beklenen", "Gecikmiş"];
+const TEKRARLAMA = ["Yok", "Aylık", "Haftalık"];
+const GUVEN = ["Yüksek", "Orta", "Düşük"];
+
+const ORNEK_VERILER = [
+  { id: 1, baslik: "Ofis Kirası", tutar: 45000, tip: "cikis", kategori: "Kira", tarih: "2026-05-01", durum: "Kesin", tekrarlama: "Aylık", guven: "Yüksek" },
+  { id: 2, baslik: "Personel Maaşları", tutar: 120000, tip: "cikis", kategori: "Maaş", tarih: "2026-05-01", durum: "Kesin", tekrarlama: "Aylık", guven: "Yüksek" },
+  { id: 3, baslik: "E-Ticaret Satış Geliri", tutar: 85000, tip: "giris", kategori: "Satış", tarih: "2026-05-03", durum: "Kesin", tekrarlama: "Yok", guven: "Yüksek" },
+  { id: 4, baslik: "Tedarikçi Ödemesi – A Firması", tutar: 32000, tip: "cikis", kategori: "Tedarikçi", tarih: "2026-05-10", durum: "Beklenen", tekrarlama: "Yok", guven: "Orta" },
+  { id: 5, baslik: "Elektrik & Doğalgaz Faturası", tutar: 8500, tip: "cikis", kategori: "Fatura", tarih: "2026-05-15", durum: "Beklenen", tekrarlama: "Aylık", guven: "Orta" },
+  { id: 6, baslik: "Toptan Satış Geliri", tutar: 210000, tip: "giris", kategori: "Satış", tarih: "2026-05-20", durum: "Beklenen", tekrarlama: "Yok", guven: "Düşük" },
+  { id: 7, baslik: "Gecikmiş Alacak – B Müşterisi", tutar: 15000, tip: "giris", kategori: "Diğer", tarih: "2026-04-28", durum: "Gecikmiş", tekrarlama: "Yok", guven: "Düşük" },
+];
+
+const durumRenk = {
+  "Kesin": "bg-emerald-500/15 text-emerald-400 border-emerald-500/20",
+  "Beklenen": "bg-amber-500/15 text-amber-400 border-amber-500/20",
+  "Gecikmiş": "bg-red-500/15 text-red-400 border-red-500/20",
+};
+const guvenRenk = {
+  "Yüksek": "text-emerald-400",
+  "Orta": "text-amber-400",
+  "Düşük": "text-red-400",
+};
+
+export default function VeriGirisi() {
+  const [isletme, setIsletme] = useState({ ad: "", kasa: "", satis: "" });
+  const [olaylar] = useState(ORNEK_VERILER);
+  const [modalAcik, setModalAcik] = useState(false);
+  const [yeniOlay, setYeniOlay] = useState({
+    baslik: "", tutar: "", tip: "giris", kategori: "Satış",
+    tarih: "", durum: "Kesin", tekrarlama: "Yok", guven: "Yüksek"
+  });
+  const [arama, setArama] = useState("");
+  const [kategoriFiltre, setKategoriFiltre] = useState("");
+  const [tipFiltre, setTipFiltre] = useState("");
+  const [tarihBaslangic, setTarihBaslangic] = useState("");
+  const [tarihBitis, setTarihBitis] = useState("");
+  const [csvDosya, setCsvDosya] = useState(null);
+  const [dragOver, setDragOver] = useState(false);
+  const fileRef = useRef(null);
+
+  return (
+    <motion.div
+      key="giris"
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -12 }}
+      transition={{ duration: 0.22 }}
+      className="space-y-6"
+    >
+      {/* ── a) İşletme Bilgileri Kartı ── */}
+      <div className="bg-[#0C1829]/80 backdrop-blur border border-white/8 rounded-3xl p-6 space-y-5">
+        <div className="flex items-center gap-2">
+          <Building2 className="w-5 h-5 text-amber-400" />
+          <div>
+            <h2 className="font-black text-base tracking-tight">İşletme Bilgileri</h2>
+            <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest">Temel finansal verilerinizi girin</p>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="space-y-1.5">
+            <label className="text-slate-500 text-[10px] font-black uppercase tracking-widest">İşletme Adı</label>
+            <input
+              type="text"
+              placeholder="Örn: ABC Ticaret Ltd."
+              value={isletme.ad}
+              onChange={e => setIsletme(s => ({ ...s, ad: e.target.value }))}
+              className="w-full bg-[#071020]/60 border border-white/10 p-3.5 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm text-white placeholder:text-slate-600"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-slate-500 text-[10px] font-black uppercase tracking-widest">Mevcut Kasa (₺)</label>
+            <div className="relative">
+              <Banknote className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+              <input
+                type="number"
+                min="0"
+                placeholder="0"
+                value={isletme.kasa}
+                onChange={e => setIsletme(s => ({ ...s, kasa: e.target.value }))}
+                className="w-full bg-[#071020]/60 border border-white/10 p-3.5 pl-10 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm text-amber-300 placeholder:text-slate-600"
+              />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-slate-500 text-[10px] font-black uppercase tracking-widest">Günlük Ort. Satış (₺)</label>
+            <div className="relative">
+              <ShoppingCart className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+              <input
+                type="number"
+                min="0"
+                placeholder="0"
+                value={isletme.satis}
+                onChange={e => setIsletme(s => ({ ...s, satis: e.target.value }))}
+                className="w-full bg-[#071020]/60 border border-white/10 p-3.5 pl-10 rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500/40 transition-all text-sm text-emerald-300 placeholder:text-slate-600"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ── e) Filtre ve Arama Çubuğu ── */}
+      <div className="bg-[#0C1829]/80 backdrop-blur border border-white/8 rounded-3xl p-5">
+        <div className="flex flex-col lg:flex-row gap-3">
+          <div className="relative flex-1">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+            <input
+              type="text"
+              placeholder="Olay ara..."
+              value={arama}
+              onChange={e => setArama(e.target.value)}
+              className="w-full bg-[#071020]/60 border border-white/10 p-3 pl-10 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm text-white placeholder:text-slate-600"
+            />
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <select
+              value={kategoriFiltre}
+              onChange={e => setKategoriFiltre(e.target.value)}
+              className="bg-[#071020]/60 border border-white/10 px-3.5 py-3 rounded-2xl text-sm text-slate-300 outline-none focus:ring-2 focus:ring-amber-500/40 transition-all appearance-none cursor-pointer"
+            >
+              <option value="">Tüm Kategoriler</option>
+              {KATEGORILER.map(k => <option key={k} value={k}>{k}</option>)}
+            </select>
+            <select
+              value={tipFiltre}
+              onChange={e => setTipFiltre(e.target.value)}
+              className="bg-[#071020]/60 border border-white/10 px-3.5 py-3 rounded-2xl text-sm text-slate-300 outline-none focus:ring-2 focus:ring-amber-500/40 transition-all appearance-none cursor-pointer"
+            >
+              <option value="">Giriş / Çıkış</option>
+              <option value="giris">Giriş</option>
+              <option value="cikis">Çıkış</option>
+            </select>
+            <div className="flex items-center gap-2">
+              <div className="relative">
+                <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
+                <input
+                  type="date"
+                  value={tarihBaslangic}
+                  onChange={e => setTarihBaslangic(e.target.value)}
+                  className="bg-[#071020]/60 border border-white/10 p-3 pl-9 rounded-2xl text-sm text-slate-300 outline-none focus:ring-2 focus:ring-amber-500/40 transition-all [color-scheme:dark]"
+                />
+              </div>
+              <span className="text-slate-600 text-xs font-bold">—</span>
+              <div className="relative">
+                <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
+                <input
+                  type="date"
+                  value={tarihBitis}
+                  onChange={e => setTarihBitis(e.target.value)}
+                  className="bg-[#071020]/60 border border-white/10 p-3 pl-9 rounded-2xl text-sm text-slate-300 outline-none focus:ring-2 focus:ring-amber-500/40 transition-all [color-scheme:dark]"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ── b) Nakit Olayları Tablosu ── */}
+      <div className="bg-[#0C1829]/80 backdrop-blur border border-white/8 rounded-3xl p-6 space-y-4">
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <div>
+            <h2 className="font-black text-base tracking-tight">Nakit Olayları</h2>
+            <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest">{olaylar.length} kayıt listeleniyor</p>
+          </div>
+          <motion.button
+            whileHover={{ scale: 1.02, boxShadow: "0 0 28px rgba(245,158,11,0.22)" }}
+            whileTap={{ scale: 0.97 }}
+            onClick={() => setModalAcik(true)}
+            className="flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-[#06090F] font-black px-5 py-2.5 rounded-2xl text-sm transition-colors"
+          >
+            <PlusCircle className="w-4 h-4" /> Yeni Olay Ekle
+          </motion.button>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[800px]">
+            <thead>
+              <tr className="border-b border-white/8">
+                {["Başlık", "Tutar", "Tip", "Kategori", "Tarih", "Durum", "Tekrarlama", "Güven", ""].map(h => (
+                  <th key={h} className="text-left text-slate-500 text-[10px] font-black uppercase tracking-widest py-3 px-3">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {olaylar.map((o, i) => (
+                <motion.tr
+                  key={o.id}
+                  initial={{ opacity: 0, x: 16 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: i * 0.04 }}
+                  className="border-b border-white/5 hover:bg-white/3 transition-colors"
+                >
+                  <td className="py-3 px-3 text-sm font-bold text-white">{o.baslik}</td>
+                  <td className={`py-3 px-3 text-sm font-black ${o.tip === "giris" ? "text-emerald-400" : "text-red-400"}`}>
+                    {o.tip === "giris" ? "+" : "-"}{fmt(o.tutar)}
+                  </td>
+                  <td className="py-3 px-3">
+                    <span className={`inline-flex items-center gap-1 text-[10px] font-black px-2.5 py-1 rounded-full border ${o.tip === "giris" ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/20" : "bg-red-500/15 text-red-400 border-red-500/20"}`}>
+                      {o.tip === "giris" ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
+                      {o.tip === "giris" ? "Giriş" : "Çıkış"}
+                    </span>
+                  </td>
+                  <td className="py-3 px-3 text-xs text-slate-300 font-bold">{o.kategori}</td>
+                  <td className="py-3 px-3 text-xs text-slate-400 font-bold">{o.tarih}</td>
+                  <td className="py-3 px-3">
+                    <span className={`text-[10px] font-black px-2.5 py-1 rounded-full border ${durumRenk[o.durum]}`}>
+                      {o.durum}
+                    </span>
+                  </td>
+                  <td className="py-3 px-3 text-xs text-slate-400 font-bold">{o.tekrarlama}</td>
+                  <td className="py-3 px-3">
+                    <span className={`text-[10px] font-black ${guvenRenk[o.guven]}`}>{o.guven}</span>
+                  </td>
+                  <td className="py-3 px-3">
+                    <div className="flex gap-2">
+                      <motion.button whileTap={{ scale: 0.88 }} className="text-slate-600 hover:text-amber-400 transition-colors">
+                        <Pencil className="w-3.5 h-3.5" />
+                      </motion.button>
+                      <motion.button whileTap={{ scale: 0.88 }} className="text-slate-600 hover:text-red-400 transition-colors">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </motion.button>
+                    </div>
+                  </td>
+                </motion.tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* ── d) CSV Yükleme Alanı ── */}
+      <div className="bg-[#0C1829]/80 backdrop-blur border border-white/8 rounded-3xl p-6 space-y-4">
+        <div className="flex items-center gap-2">
+          <Upload className="w-5 h-5 text-amber-400" />
+          <div>
+            <h2 className="font-black text-base tracking-tight">CSV ile Toplu Yükleme</h2>
+            <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest">Dosyanızı sürükleyin veya seçin</p>
+          </div>
+        </div>
+
+        <div
+          onDragOver={e => { e.preventDefault(); setDragOver(true); }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={e => { e.preventDefault(); setDragOver(false); setCsvDosya(e.dataTransfer.files[0] || null); }}
+          onClick={() => fileRef.current?.click()}
+          className={`border-2 border-dashed rounded-2xl p-10 text-center cursor-pointer transition-all ${
+            dragOver
+              ? "border-amber-500/50 bg-amber-500/5"
+              : csvDosya
+                ? "border-emerald-500/30 bg-emerald-500/5"
+                : "border-white/10 hover:border-white/20 bg-[#071020]/30"
+          }`}
+        >
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".csv"
+            className="hidden"
+            onChange={e => setCsvDosya(e.target.files[0] || null)}
+          />
+          {csvDosya ? (
+            <div className="space-y-2">
+              <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
+              <p className="text-emerald-400 text-sm font-bold">{csvDosya.name}</p>
+              <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest">
+                {(csvDosya.size / 1024).toFixed(1)} KB
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <Upload className="w-8 h-8 text-slate-600 mx-auto" />
+              <p className="text-slate-400 text-sm font-bold">CSV dosyanızı buraya sürükleyin</p>
+              <p className="text-slate-600 text-[10px] font-bold uppercase tracking-widest">veya tıklayarak seçin</p>
+            </div>
+          )}
+        </div>
+
+        {csvDosya && (
+          <div className="space-y-3">
+            <div className="bg-[#071020]/60 border border-white/8 rounded-2xl p-4">
+              <p className="text-slate-500 text-[10px] font-black uppercase tracking-widest mb-3">Önizleme</p>
+              <div className="h-24 flex items-center justify-center text-slate-600 text-xs font-bold">
+                CSV parse edildiğinde veriler burada gösterilecek
+              </div>
+            </div>
+            <div className="flex gap-3">
+              <motion.button
+                whileHover={{ scale: 1.02, boxShadow: "0 0 28px rgba(245,158,11,0.22)" }}
+                whileTap={{ scale: 0.97 }}
+                className="flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-[#06090F] font-black px-5 py-2.5 rounded-2xl text-sm transition-colors"
+              >
+                <CheckCircle2 className="w-4 h-4" /> Onayla
+              </motion.button>
+              <motion.button
+                whileTap={{ scale: 0.97 }}
+                onClick={() => setCsvDosya(null)}
+                className="flex items-center gap-2 bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 font-black px-5 py-2.5 rounded-2xl text-sm transition-colors"
+              >
+                <X className="w-4 h-4" /> İptal
+              </motion.button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* ── c) Olay Ekleme Modal ── */}
+      <AnimatePresence>
+        {modalAcik && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+              onClick={() => setModalAcik(false)}
+            />
+            <motion.div
+              initial={{ scale: 0.93, opacity: 0, y: 24 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.93, opacity: 0, y: 24 }}
+              transition={{ type: "spring", stiffness: 360, damping: 30 }}
+              className="relative bg-[#0C1829] border border-[#1E3A5F] rounded-3xl p-7 w-full max-w-lg shadow-2xl z-10 max-h-[90vh] overflow-y-auto"
+            >
+              <button onClick={() => setModalAcik(false)} className="absolute top-5 right-5 text-slate-500 hover:text-white transition-colors">
+                <X className="w-5 h-5" />
+              </button>
+
+              <div className="space-y-5">
+                <div>
+                  <h2 className="font-black text-lg tracking-tight">Yeni Olay Ekle</h2>
+                  <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest">Nakit olayı detaylarını girin</p>
+                </div>
+
+                {/* Başlık */}
+                <div className="space-y-1.5">
+                  <label className="text-slate-500 text-[10px] font-black uppercase tracking-widest">Başlık</label>
+                  <input
+                    type="text"
+                    placeholder="Olay başlığı"
+                    value={yeniOlay.baslik}
+                    onChange={e => setYeniOlay(s => ({ ...s, baslik: e.target.value }))}
+                    className="w-full bg-[#071020]/60 border border-white/10 p-3.5 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm text-white placeholder:text-slate-600"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  {/* Tutar */}
+                  <div className="space-y-1.5">
+                    <label className="text-slate-500 text-[10px] font-black uppercase tracking-widest">Tutar (₺)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="0"
+                      value={yeniOlay.tutar}
+                      onChange={e => setYeniOlay(s => ({ ...s, tutar: e.target.value }))}
+                      className="w-full bg-[#071020]/60 border border-white/10 p-3.5 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm text-amber-300 placeholder:text-slate-600"
+                    />
+                  </div>
+
+                  {/* Giriş / Çıkış Toggle */}
+                  <div className="space-y-1.5">
+                    <label className="text-slate-500 text-[10px] font-black uppercase tracking-widest">Giriş / Çıkış</label>
+                    <div className="flex bg-[#071020]/60 border border-white/10 p-1 rounded-2xl gap-1">
+                      <button
+                        onClick={() => setYeniOlay(s => ({ ...s, tip: "giris" }))}
+                        className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${
+                          yeniOlay.tip === "giris" ? "bg-emerald-500 text-[#0A1628] shadow-md" : "text-slate-500 hover:text-slate-300"
+                        }`}
+                      >
+                        <ArrowUpRight className="w-3.5 h-3.5" /> Giriş
+                      </button>
+                      <button
+                        onClick={() => setYeniOlay(s => ({ ...s, tip: "cikis" }))}
+                        className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${
+                          yeniOlay.tip === "cikis" ? "bg-red-500 text-white shadow-md" : "text-slate-500 hover:text-slate-300"
+                        }`}
+                      >
+                        <ArrowDownRight className="w-3.5 h-3.5" /> Çıkış
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  {/* Kategori */}
+                  <div className="space-y-1.5">
+                    <label className="text-slate-500 text-[10px] font-black uppercase tracking-widest">Kategori</label>
+                    <select
+                      value={yeniOlay.kategori}
+                      onChange={e => setYeniOlay(s => ({ ...s, kategori: e.target.value }))}
+                      className="w-full bg-[#071020]/60 border border-white/10 p-3.5 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 transition-all text-sm text-slate-300 appearance-none cursor-pointer"
+                    >
+                      {KATEGORILER.map(k => <option key={k} value={k}>{k}</option>)}
+                    </select>
+                  </div>
+
+                  {/* Tarih */}
+                  <div className="space-y-1.5">
+                    <label className="text-slate-500 text-[10px] font-black uppercase tracking-widest">Tarih</label>
+                    <input
+                      type="date"
+                      value={yeniOlay.tarih}
+                      onChange={e => setYeniOlay(s => ({ ...s, tarih: e.target.value }))}
+                      className="w-full bg-[#071020]/60 border border-white/10 p-3.5 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm text-white [color-scheme:dark]"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-4">
+                  {/* Durum */}
+                  <div className="space-y-1.5">
+                    <label className="text-slate-500 text-[10px] font-black uppercase tracking-widest">Durum</label>
+                    <select
+                      value={yeniOlay.durum}
+                      onChange={e => setYeniOlay(s => ({ ...s, durum: e.target.value }))}
+                      className="w-full bg-[#071020]/60 border border-white/10 p-3.5 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 transition-all text-sm text-slate-300 appearance-none cursor-pointer"
+                    >
+                      {DURUMLAR.map(d => <option key={d} value={d}>{d}</option>)}
+                    </select>
+                  </div>
+
+                  {/* Tekrarlama */}
+                  <div className="space-y-1.5">
+                    <label className="text-slate-500 text-[10px] font-black uppercase tracking-widest">Tekrarlama</label>
+                    <select
+                      value={yeniOlay.tekrarlama}
+                      onChange={e => setYeniOlay(s => ({ ...s, tekrarlama: e.target.value }))}
+                      className="w-full bg-[#071020]/60 border border-white/10 p-3.5 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 transition-all text-sm text-slate-300 appearance-none cursor-pointer"
+                    >
+                      {TEKRARLAMA.map(t => <option key={t} value={t}>{t}</option>)}
+                    </select>
+                  </div>
+
+                  {/* Güven */}
+                  <div className="space-y-1.5">
+                    <label className="text-slate-500 text-[10px] font-black uppercase tracking-widest">Güven Seviyesi</label>
+                    <select
+                      value={yeniOlay.guven}
+                      onChange={e => setYeniOlay(s => ({ ...s, guven: e.target.value }))}
+                      className="w-full bg-[#071020]/60 border border-white/10 p-3.5 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 transition-all text-sm text-slate-300 appearance-none cursor-pointer"
+                    >
+                      {GUVEN.map(g => <option key={g} value={g}>{g}</option>)}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Butonlar */}
+                <div className="flex gap-3 pt-2">
+                  <motion.button
+                    whileHover={{ scale: 1.02, boxShadow: "0 0 28px rgba(245,158,11,0.22)" }}
+                    whileTap={{ scale: 0.97 }}
+                    className="flex-1 flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-400 text-[#06090F] font-black py-3 rounded-2xl text-sm transition-colors"
+                  >
+                    <PlusCircle className="w-4 h-4" /> Kaydet
+                  </motion.button>
+                  <motion.button
+                    whileTap={{ scale: 0.97 }}
+                    onClick={() => setModalAcik(false)}
+                    className="flex items-center gap-2 bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 font-black px-6 py-3 rounded-2xl text-sm transition-colors"
+                  >
+                    <X className="w-4 h-4" /> İptal
+                  </motion.button>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.div>
+  );
+}
