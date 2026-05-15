@@ -10,22 +10,14 @@ import {
   RecaptchaVerifier,
   signInWithPhoneNumber,
 } from "firebase/auth";
-import emailjs from '@emailjs/browser';
 import { motion, AnimatePresence } from "framer-motion";
-import { Mail, Lock, Eye, EyeOff, ChevronRight, ShieldCheck, ArrowLeft, TrendingUp, RotateCcw, Phone } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, ChevronRight, ArrowLeft, TrendingUp, RotateCcw, Phone } from "lucide-react";
 import { Routes, Route } from "react-router-dom";
 import Dashboard, { OzetSayfasi } from "./Dashboard";
 import NakitAkisi from "./NakitAkisi";
 import Islemler from "./Islemler";
 import VeriGirisi from "./VeriGirisi";
 import BackgroundAnimation from "./BackgroundAnimation";
-
-// ── EmailJS Yapılandırması — emailjs.com'dan alın (ücretsiz) ───────
-const EMAILJS_SERVICE_ID  = "service_rlszd6m";   // ← kendi Service ID'niz
-const EMAILJS_TEMPLATE_ID = "template_6d8oxxg";  // ← kendi Template ID'niz
-const EMAILJS_PUBLIC_KEY  = "nehGcyJyDJnoDpa2_"; // ← kendi Public Key'iniz
-// Template değişkenleri: {{to_email}}, {{otp_code}}, {{app_name}}
-// ────────────────────────────────────────────────────────────────────
 
 const stagger = {
   hidden: {},
@@ -101,9 +93,8 @@ function App() {
   const [isRegister, setIsRegister] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [passwordConfirm, setPasswordConfirm] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [otp, setOtp] = useState("");
-  const [generatedOtp, setGeneratedOtp] = useState("");
   const [phone, setPhone] = useState("");
   const [smsOtp, setSmsOtp] = useState("");
   const [confirmationResult, setConfirmationResult] = useState(null);
@@ -127,7 +118,6 @@ function App() {
   }, []);
 
   const triggerError = (msg) => { setError(msg); setErrorKey(k => k + 1); };
-  const genCode = () => String(Math.floor(100000 + Math.random() * 900000));
 
   const loginWithTransition = (u) => {
     setShowTransition(true);
@@ -153,55 +143,39 @@ function App() {
   // --- E-POSTA ---
   const handleEmailSubmit = async () => {
     setError("");
+    if (!email || !password) {
+      triggerError("E-posta ve şifre alanlarını doldurun.");
+      return;
+    }
+    if (isRegister) {
+      if (password !== passwordConfirm) {
+        triggerError("Şifreler uyuşmuyor!");
+        return;
+      }
+      if (password.length < 6) {
+        triggerError("Şifre en az 6 karakter olmalıdır.");
+        return;
+      }
+    }
     setLoading(true);
     try {
       isOtpFlow.current = true;
+      let result;
       if (isRegister) {
-        await createUserWithEmailAndPassword(auth, email, password);
+        result = await createUserWithEmailAndPassword(auth, email, password);
       } else {
-        await signInWithEmailAndPassword(auth, email, password);
+        result = await signInWithEmailAndPassword(auth, email, password);
       }
-      const code = genCode();
-      setGeneratedOtp(code);
-      await emailjs.send(
-        EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID,
-        { to_email: email, otp_code: code, app_name: "Nakit Radar" },
-        EMAILJS_PUBLIC_KEY
-      );
-      setStep(2);
+      loginWithTransition(result.user);
     } catch (err) {
       isOtpFlow.current = false;
-      if (err?.status !== undefined) {
-        triggerError("E-posta gönderilemedi. EmailJS yapılandırmasını kontrol edin.");
-      } else {
-        triggerError("Bilgiler hatalı veya hesap zaten mevcut.");
-      }
+      const code = err?.code;
+      if (code === "auth/email-already-in-use") triggerError("Bu e-posta zaten kayıtlı.");
+      else if (code === "auth/invalid-email") triggerError("Geçersiz e-posta adresi.");
+      else if (code === "auth/weak-password") triggerError("Şifre çok zayıf. En az 6 karakter girin.");
+      else if (code === "auth/invalid-credential") triggerError("E-posta veya şifre hatalı.");
+      else triggerError("Giriş başarısız. Bilgilerinizi kontrol edin.");
     } finally { setLoading(false); }
-  };
-
-  const finalizeAuth = () => {
-    if (otp === generatedOtp) {
-      setGeneratedOtp("");
-      loginWithTransition(auth.currentUser);
-    } else {
-      triggerError("Hatalı kod! Lütfen e-postanızı kontrol edin.");
-    }
-  };
-
-  const resendOtp = async () => {
-    setError("");
-    setLoading(true);
-    try {
-      const code = genCode();
-      setGeneratedOtp(code);
-      setOtp("");
-      await emailjs.send(
-        EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID,
-        { to_email: email, otp_code: code, app_name: "Nakit Radar" },
-        EMAILJS_PUBLIC_KEY
-      );
-    } catch { triggerError("Kod gönderilemedi."); }
-    finally { setLoading(false); }
   };
 
   // --- TELEFON ---
@@ -256,7 +230,6 @@ function App() {
     signOut(auth);
     setStep(1);
     setError("");
-    setOtp("");
     setSmsOtp("");
     setConfirmationResult(null);
     recaptchaVerifierRef.current?.clear();
@@ -383,13 +356,24 @@ function App() {
                         <input
                           type={showPassword ? "text" : "password"} placeholder="Şifre" value={password}
                           onChange={e => setPassword(e.target.value)}
-                          onKeyDown={e => e.key === "Enter" && handleEmailSubmit()}
+                          onKeyDown={e => e.key === "Enter" && !isRegister && handleEmailSubmit()}
                           className="w-full bg-[#071020]/80 border border-[#1E3A5F] p-4 pl-11 pr-12 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm placeholder:text-slate-600"
                         />
                         <button type="button" onClick={() => setShowPassword(s => !s)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-600 hover:text-slate-400 transition-colors">
                           {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
                       </div>
+                      {isRegister && (
+                        <div className="relative">
+                          <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-slate-500" />
+                          <input
+                            type={showPassword ? "text" : "password"} placeholder="Şifre tekrar" value={passwordConfirm}
+                            onChange={e => setPasswordConfirm(e.target.value)}
+                            onKeyDown={e => e.key === "Enter" && handleEmailSubmit()}
+                            className="w-full bg-[#071020]/80 border border-[#1E3A5F] p-4 pl-11 pr-12 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm placeholder:text-slate-600"
+                          />
+                        </div>
+                      )}
                     </motion.div>
                   ) : (
                     /* Telefon alanı */
@@ -474,7 +458,7 @@ function App() {
                   {authMethod === "email" && (
                     <motion.p variants={fadeUp} className="text-center text-[10px] font-bold text-slate-600">
                       {isRegister ? "HESABINIZ VAR MI?" : "HESABINIZ YOK MU?"}
-                      <motion.button whileTap={{ scale: 0.92 }} onClick={() => { setIsRegister(s => !s); setError(""); }}
+                      <motion.button whileTap={{ scale: 0.92 }} onClick={() => { setIsRegister(s => !s); setError(""); setPasswordConfirm(""); }}
                         className="text-amber-400 ml-2 hover:text-amber-300 hover:underline transition-colors">
                         {isRegister ? "GİRİŞ YAP" : "HEMEN KAYDOL"}
                       </motion.button>
@@ -482,7 +466,7 @@ function App() {
                   )}
                 </motion.div>
 
-              ) : authMethod === "phone" ? (
+              ) : (
 
                 /* ── SMS OTP ── */
                 <motion.div
@@ -546,69 +530,6 @@ function App() {
                     <motion.button whileTap={{ scale: 0.95 }} onClick={resendSms} disabled={loading}
                       className="flex items-center gap-1.5 mx-auto text-slate-600 hover:text-blue-400 text-[10px] font-bold uppercase tracking-widest transition-colors disabled:opacity-40">
                       <RotateCcw className="w-3 h-3" /> SMS Tekrar Gönder
-                    </motion.button>
-                  </motion.div>
-                </motion.div>
-
-              ) : (
-
-                /* ── E-POSTA OTP ── */
-                <motion.div
-                  key="email-otp"
-                  initial={{ opacity: 0, x: 60 }}
-                  animate={{ opacity: 1, x: 0, transition: { type: "spring", stiffness: 300, damping: 28 } }}
-                  exit={{ opacity: 0, x: 60 }}
-                  className="space-y-6 text-center"
-                >
-                  <motion.button whileTap={{ scale: 0.88 }} onClick={goBackToStep1}
-                    className="absolute top-8 left-8 text-slate-500 hover:text-amber-400 transition-colors">
-                    <ArrowLeft className="w-5 h-5" />
-                  </motion.button>
-
-                  <motion.div initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 380, damping: 22, delay: 0.1 }}
-                    className="relative w-20 h-20 mx-auto">
-                    <motion.div className="absolute inset-0 bg-amber-500/20 rounded-full" animate={{ scale: [1, 1.7, 1], opacity: [0.5, 0, 0.5] }} transition={{ duration: 2.2, repeat: Infinity }} />
-                    <motion.div className="absolute inset-0 bg-amber-500/10 rounded-full" animate={{ scale: [1, 2.2, 1], opacity: [0.4, 0, 0.4] }} transition={{ duration: 2.2, repeat: Infinity, delay: 0.4 }} />
-                    <div className="relative bg-amber-500/10 border border-amber-500/30 w-20 h-20 rounded-full flex items-center justify-center">
-                      <ShieldCheck className="text-amber-400 w-9 h-9" />
-                    </div>
-                  </motion.div>
-
-                  <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.18 }}>
-                    <h2 className="text-2xl font-black">E-POSTA DOĞRULAMA</h2>
-                    <p className="text-slate-500 text-sm mt-1">
-                      <span className="text-amber-400 font-bold">{email}</span> adresine 6 haneli kod gönderildi.
-                    </p>
-                  </motion.div>
-
-                  <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.26 }}>
-                    <input
-                      type="text" inputMode="numeric" maxLength={6} placeholder="000000" value={otp}
-                      onChange={e => setOtp(e.target.value.replace(/\D/g, ""))}
-                      onKeyDown={e => e.key === "Enter" && finalizeAuth()}
-                      className="w-full bg-[#071020]/90 border-2 border-[#1E3A5F] p-5 rounded-2xl text-center text-4xl font-black tracking-[0.5em] outline-none focus:border-amber-500 focus:shadow-[0_0_24px_rgba(245,158,11,0.18)] transition-all text-amber-400"
-                    />
-                  </motion.div>
-
-                  <AnimatePresence>
-                    {error && (
-                      <motion.p key={errorKey} initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1, x: [0, -10, 10, -8, 8, -4, 4, 0] }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}
-                        className="text-red-400 text-[10px] font-bold uppercase tracking-widest bg-red-500/8 border border-red-500/20 py-2.5 rounded-xl">{error}</motion.p>
-                    )}
-                  </AnimatePresence>
-
-                  <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.34 }} className="space-y-3">
-                    <motion.button
-                      whileHover={{ scale: 1.02, boxShadow: "0 0 32px rgba(245,158,11,0.28)" }}
-                      whileTap={{ scale: 0.97 }}
-                      onClick={finalizeAuth}
-                      className="w-full bg-amber-500 hover:bg-amber-400 text-[#0A1628] p-4 rounded-2xl font-black uppercase tracking-widest transition-colors text-sm"
-                    >
-                      DOĞRULAMAYI TAMAMLA
-                    </motion.button>
-                    <motion.button whileTap={{ scale: 0.95 }} onClick={resendOtp} disabled={loading}
-                      className="flex items-center gap-1.5 mx-auto text-slate-600 hover:text-amber-400 text-[10px] font-bold uppercase tracking-widest transition-colors disabled:opacity-40">
-                      <RotateCcw className="w-3 h-3" /> Kodu Tekrar Gönder
                     </motion.button>
                   </motion.div>
                 </motion.div>
