@@ -2,7 +2,6 @@ import React from "react";
 import { useOutletContext } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowUpRight, ArrowDownRight } from "lucide-react";
-import data from "./data.json";
 
 const fmt = (n) =>
   new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 }).format(n);
@@ -38,7 +37,9 @@ function RiskMeter({ score }) {
 }
 
 export default function Islemler() {
-  const { riskScore } = useOutletContext();
+  const { riskScore, olaylar } = useOutletContext();
+
+  const sortedOlaylar = [...olaylar].sort((a, b) => (b.tarih || "").localeCompare(a.tarih || ""));
 
   return (
     <motion.div
@@ -62,40 +63,43 @@ export default function Islemler() {
       >
         <div>
           <h2 className="font-black text-base tracking-tight">Tüm İşlemler</h2>
-          <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest">Mayıs 2026</p>
+          <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest">{olaylar.length} kayıt</p>
         </div>
         <div className="space-y-2">
-          {[...data].reverse().map((d, i) => {
-            const net = d.gelir - d.gider;
-            const isPositive = net >= 0;
+          {sortedOlaylar.map((o, i) => {
+            const isGiris = o.tip === "giris";
             return (
               <motion.div
-                key={d.tarih}
+                key={o.id}
                 initial={{ opacity: 0, x: 20 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ delay: i * 0.06 }}
                 className="flex items-center justify-between bg-white/4 border border-white/6 rounded-2xl px-5 py-3.5"
               >
                 <div className="flex items-center gap-3">
-                  <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${isPositive ? "bg-emerald-400" : "bg-red-400"}`} />
+                  <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${isGiris ? "bg-emerald-400" : "bg-red-400"}`} />
                   <div>
-                    <p className="text-sm font-bold text-white">{d.tarih}</p>
-                    <p className={`text-[10px] font-black ${isPositive ? "text-emerald-400" : "text-red-400"}`}>
-                      Net: {isPositive ? "+" : ""}{fmt(net)}
-                    </p>
+                    <p className="text-sm font-bold text-white">{o.baslik}</p>
+                    <p className="text-[10px] text-slate-500 font-bold">{o.tarih} · {o.kategori}</p>
                   </div>
                 </div>
-                <div className="text-right space-y-0.5">
-                  <p className="text-[11px] text-emerald-400 font-bold flex items-center gap-1 justify-end">
-                    <ArrowUpRight className="w-3 h-3" />{fmt(d.gelir)}
+                <div className="text-right">
+                  <p className={`text-sm font-black flex items-center gap-1 justify-end ${isGiris ? "text-emerald-400" : "text-red-400"}`}>
+                    {isGiris ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
+                    {isGiris ? "+" : "-"}{fmt(o.tutar)}
                   </p>
-                  <p className="text-[11px] text-red-400 font-bold flex items-center gap-1 justify-end">
-                    <ArrowDownRight className="w-3 h-3" />-{fmt(d.gider)}
+                  <p className={`text-[10px] font-black ${o.durum === "Kesin" ? "text-emerald-400/60" : o.durum === "Gecikmiş" ? "text-red-400/60" : "text-amber-400/60"}`}>
+                    {o.durum}
                   </p>
                 </div>
               </motion.div>
             );
           })}
+          {olaylar.length === 0 && (
+            <div className="text-center py-8">
+              <p className="text-slate-600 text-sm font-bold">Henüz işlem yok</p>
+            </div>
+          )}
         </div>
       </motion.div>
     </motion.div>

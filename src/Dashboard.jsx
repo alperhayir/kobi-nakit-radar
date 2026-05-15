@@ -10,9 +10,7 @@ import {
   LayoutDashboard, BarChart2, Receipt, PlusCircle,
   User, Save, X, LogOut
 } from "lucide-react";
-import data from "./data.json";
 import BackgroundAnimation from "./BackgroundAnimation";
-import logoSvg from "./assets/logo.svg";
 
 const STORAGE_KEY = "nakit_radar_entries";
 const DEFAULT_DATA = data;
@@ -286,25 +284,67 @@ export const DashboardContext = React.createContext(null);
 export default function Dashboard({ user }) {
   const location = useLocation();
   const [profilAcik, setProfilAcik] = useState(false);
-  const [entries, setEntries] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ? JSON.parse(saved) : DEFAULT_DATA;
-    } catch { return DEFAULT_DATA; }
-  });
+  const [olaylar, setOlaylar] = useState([]);
+  const [isletme, setIsletme] = useState({ isletmeAdi: "", mevcutKasa: 0, gunlukSatis: 0 });
+  const [yukleniyor, setYukleniyor] = useState(true);
 
-  const totalGelir = entries.reduce((s, d) => s + d.gelir, 0);
-  const totalGider = entries.reduce((s, d) => s + d.gider, 0);
+  useEffect(() => {
+    let unsubscribe;
+
+    const init = async () => {
+      await seedDemoDataIfNeeded(user.uid);
+
+      const bilgiler = await getIsletmeBilgileri(user.uid);
+      if (bilgiler) {
+        setIsletme({
+          isletmeAdi: bilgiler.isletmeAdi || "",
+          mevcutKasa: bilgiler.mevcutKasa || 0,
+          gunlukSatis: bilgiler.gunlukSatis || 0,
+        });
+      }
+
+      unsubscribe = subscribeToNakitOlaylari(user.uid, (data) => {
+        setOlaylar(data);
+        setYukleniyor(false);
+      });
+    };
+
+    init();
+    return () => unsubscribe?.();
+  }, [user.uid]);
+
+  const gelirOlaylari = olaylar.filter(o => o.tip === "giris");
+  const giderOlaylari = olaylar.filter(o => o.tip === "cikis");
+  const totalGelir = gelirOlaylari.reduce((s, o) => s + (o.tutar || 0), 0);
+  const totalGider = giderOlaylari.reduce((s, o) => s + (o.tutar || 0), 0);
   const netBakiye  = totalGelir - totalGider;
   const riskScore  = totalGelir > 0 ? Math.round((totalGider / totalGelir) * 100) : 0;
-  const chartData  = entries.map(d => ({ ...d, net: d.gelir - d.gider }));
+
+  const chartData = olaylar.reduce((acc, o) => {
+    const existing = acc.find(d => d.tarih === o.tarih);
+    if (existing) {
+      if (o.tip === "giris") existing.gelir += o.tutar || 0;
+      else existing.gider += o.tutar || 0;
+    } else {
+      acc.push({
+        tarih: o.tarih,
+        gelir: o.tip === "giris" ? (o.tutar || 0) : 0,
+        gider: o.tip === "cikis" ? (o.tutar || 0) : 0,
+      });
+    }
+    return acc;
+  }, []).map(d => ({ ...d, net: d.gelir - d.gider }));
 
   const avatarChar = (user.displayName || user.email || "?")[0].toUpperCase();
-
   const activeTabId = TABS.find(t => t.path === location.pathname)?.id || "ozet";
 
+  const handleSaveIsletme = async (data) => {
+    setIsletme(data);
+    await saveIsletmeBilgileri(user.uid, data);
+  };
+
   return (
-    <DashboardContext.Provider value={{ totalGelir, totalGider, netBakiye, riskScore, chartData, entries, setEntries }}>
+    <DashboardContext.Provider value={{ totalGelir, totalGider, netBakiye, riskScore, chartData, olaylar, isletme, handleSaveIsletme, yukleniyor, uid: user.uid }}>
       <motion.div
         key="dashboard"
         className="min-h-screen bg-[#0A1628] text-white"
@@ -414,7 +454,7 @@ export default function Dashboard({ user }) {
 
         <main className="relative max-w-6xl mx-auto px-4 sm:px-6 py-8">
           <AnimatePresence mode="wait">
-            <Outlet context={{ totalGelir, totalGider, netBakiye, riskScore, chartData, entries, setEntries }} />
+            <Outlet context={{ totalGelir, totalGider, netBakiye, riskScore, chartData, olaylar, isletme, handleSaveIsletme, yukleniyor, uid: user.uid }} />
           </AnimatePresence>
         </main>
       </motion.div>
