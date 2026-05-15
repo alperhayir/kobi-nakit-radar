@@ -1,9 +1,10 @@
+// firebase.js
 import { initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyAmm9PbqzphGQx2Kv1HNkw5Vu_YFG3BwgM",
+  apiKey: "AIzaSyAmm9PbqzphGQx2Kv1HNkW5Vu_YFG3BwgM", 
   authDomain: "kobi-nakit-radar-ai.firebaseapp.com",
   projectId: "kobi-nakit-radar-ai",
   storageBucket: "kobi-nakit-radar-ai.firebasestorage.app",
@@ -12,9 +13,6 @@ const firebaseConfig = {
   measurementId: "G-VJ5616V8CW"
 };
 
-// Firebase'i başlat
 const app = initializeApp(firebaseConfig);
-
-// Diğer dosyalarda kullanabilmek için Auth ve DB'yi dışarı aktar
 export const auth = getAuth(app);
 export const db = getFirestore(app);
