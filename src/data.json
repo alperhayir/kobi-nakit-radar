@@ -1,0 +1,8 @@
+[
+  { "tarih": "1 Mayıs", "gelir": 45000, "gider": 20000 },
+  { "tarih": "5 Mayıs", "gelir": 30000, "gider": 15000 },
+  { "tarih": "10 Mayıs", "gelir": 20000, "gider": 55000 },
+  { "tarih": "15 Mayıs", "gelir": 25000, "gider": 10000 },
+  { "tarih": "20 Mayıs", "gelir": 15000, "gider": 60000 },
+  { "tarih": "25 Mayıs", "gelir": 40000, "gider": 25000 }
+]
