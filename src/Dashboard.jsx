@@ -11,9 +11,8 @@ import {
   User, Save, X, LogOut
 } from "lucide-react";
 import BackgroundAnimation from "./BackgroundAnimation";
-
-const STORAGE_KEY = "nakit_radar_entries";
-const DEFAULT_DATA = data;
+import logoSvg from "./assets/logo.svg";
+import { subscribeToNakitOlaylari, getIsletmeBilgileri, saveIsletmeBilgileri, seedDemoDataIfNeeded } from "./services/firestore";
 
 const fmt = (n) =>
   new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 }).format(n);
