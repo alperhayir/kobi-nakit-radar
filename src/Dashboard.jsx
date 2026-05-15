@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import data from "./data.json";
 import BackgroundAnimation from "./BackgroundAnimation";
+import logoSvg from "./assets/logo.svg";
 
 const STORAGE_KEY = "nakit_radar_entries";
 const DEFAULT_DATA = data;
@@ -329,12 +330,10 @@ export default function Dashboard({ user }) {
             <div className="flex items-center justify-between py-3">
               <div className="flex items-center gap-6">
                 <div className="flex items-center gap-3 shrink-0">
-                  <motion.div animate={{ rotate: [0, 360] }} transition={{ duration: 10, repeat: Infinity, ease: "linear" }}>
-                    <ScanLine className="w-6 h-6 text-amber-400" />
-                  </motion.div>
+                  <img src={logoSvg} alt="CodeABI" className="w-9 h-9" />
                   <div>
-                    <span className="font-black text-sm tracking-tighter">NAKİT RADAR</span>
-                    <span className="text-blue-300/50 text-[10px] font-bold uppercase tracking-widest block -mt-0.5">KOBİ AI</span>
+                    <span className="font-black text-sm tracking-tighter">CodeABI</span>
+                    <span className="text-blue-300/50 text-[10px] font-bold uppercase tracking-widest block -mt-0.5">FİNANS PLATFORMU</span>
                   </div>
                 </div>
 

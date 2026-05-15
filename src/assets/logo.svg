@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 255" fill="none">
+  <defs>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+    <linearGradient id="chartGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.15"/>
+    </linearGradient>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0e1f40"/>
+      <stop offset="100%" stop-color="#0a1628"/>
+    </linearGradient>
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="textglow">
+      <feGaussianBlur stdDeviation="2.5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <!-- Dış halka arka plan -->
+  <circle cx="100" cy="100" r="96" fill="url(#bgGrad)" stroke="#1e3a5f" stroke-width="1.5"/>
+
+  <!-- Radar/sinyal halkaları -->
+  <circle cx="100" cy="100" r="82" stroke="#1e3a5f" stroke-width="0.8" stroke-dasharray="4 3" opacity="0.6"/>
+  <circle cx="100" cy="100" r="62" stroke="#1e3a5f" stroke-width="0.8" stroke-dasharray="4 3" opacity="0.4"/>
+
+  <!-- Yardımcı çizgiler -->
+  <line x1="100" y1="18" x2="100" y2="182" stroke="#1e3a5f" stroke-width="0.6" opacity="0.4"/>
+  <line x1="18" y1="100" x2="182" y2="100" stroke="#1e3a5f" stroke-width="0.6" opacity="0.4"/>
+
+  <!-- Dağınık para birimi sembolleri -->
+  <text x="48"  y="54"  font-family="monospace" font-weight="bold" font-size="11" fill="#f59e0b" opacity="0.45" transform="rotate(-15,48,54)">$</text>
+  <text x="76"  y="38"  font-family="monospace" font-weight="bold" font-size="9"  fill="#60a5fa" opacity="0.38" transform="rotate(8,76,38)">€</text>
+  <text x="118" y="32"  font-family="monospace" font-weight="bold" font-size="10" fill="#f59e0b" opacity="0.40" transform="rotate(-6,118,32)">₿</text>
+  <text x="152" y="52"  font-family="monospace" font-weight="bold" font-size="9"  fill="#34d399" opacity="0.38" transform="rotate(12,152,52)">£</text>
+  <text x="34"  y="82"  font-family="monospace" font-weight="bold" font-size="8"  fill="#60a5fa" opacity="0.32" transform="rotate(-10,34,82)">¥</text>
+  <text x="163" y="80"  font-family="monospace" font-weight="bold" font-size="9"  fill="#f59e0b" opacity="0.32" transform="rotate(18,163,80)">₺</text>
+  <text x="96"  y="24"  font-family="monospace" font-weight="bold" font-size="8"  fill="#34d399" opacity="0.30" transform="rotate(-5,96,24)">₽</text>
+
+  <!-- Grafik dolgu alanı -->
+  <path d="M42 138 L42 118 L62 108 L82 90 L102 100 L122 72 L142 56 L162 68 L162 138 Z"
+        fill="url(#chartGrad)" opacity="0.35"/>
+
+  <!-- Grafik çizgisi -->
+  <polyline points="42,118 62,108 82,90 102,100 122,72 142,56 162,68"
+            stroke="url(#ring)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+            fill="none" filter="url(#glow)"/>
+
+  <!-- Veri noktaları -->
+  <circle cx="42"  cy="118" r="3" fill="#f59e0b"/>
+  <circle cx="62"  cy="108" r="3" fill="#f59e0b"/>
+  <circle cx="82"  cy="90"  r="3" fill="#f59e0b"/>
+  <circle cx="102" cy="100" r="3" fill="#f59e0b"/>
+  <circle cx="122" cy="72"  r="3" fill="#f59e0b"/>
+  <circle cx="142" cy="56"  r="5" fill="#f59e0b" filter="url(#glow)"/>
+  <circle cx="162" cy="68"  r="3" fill="#f59e0b"/>
+
+  <!-- Yüksek nokta parlama -->
+  <circle cx="142" cy="56" r="10" stroke="#f59e0b" stroke-width="1" fill="none" opacity="0.35"/>
+  <circle cx="142" cy="56" r="16" stroke="#f59e0b" stroke-width="0.6" fill="none" opacity="0.15"/>
+
+  <!-- Radar tarama yayı -->
+  <path d="M100 100 L100 20 A80 80 0 0 1 168 144 Z"
+        fill="#f59e0b" fill-opacity="0.04" stroke="#f59e0b" stroke-width="0.5" stroke-opacity="0.2"/>
+
+  <!-- Merkez nokta -->
+  <circle cx="100" cy="100" r="5" fill="#f59e0b" filter="url(#glow)"/>
+  <circle cx="100" cy="100" r="10" stroke="#f59e0b" stroke-width="1" fill="none" opacity="0.3"/>
+
+  <!-- Alt çizgi -->
+  <line x1="38" y1="140" x2="162" y2="140" stroke="#1e3a5f" stroke-width="1" opacity="0.8"/>
+
+  <!-- CodeABI yazısı -->
+  <text x="100" y="230"
+        font-family="'Segoe UI', Arial, sans-serif"
+        font-weight="900"
+        font-size="38"
+        letter-spacing="4"
+        text-anchor="middle"
+        fill="#f59e0b"
+        filter="url(#textglow)">CodeABI</text>
+</svg>

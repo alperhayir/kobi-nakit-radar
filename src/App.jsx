@@ -19,6 +19,7 @@ import NakitAkisi from "./NakitAkisi";
 import Islemler from "./Islemler";
 import VeriGirisi from "./VeriGirisi";
 import BackgroundAnimation from "./BackgroundAnimation";
+import logoSvg from "./assets/logo.svg";
 
 // ── EmailJS Yapılandırması — emailjs.com'dan alın (ücretsiz) ───────
 const EMAILJS_SERVICE_ID  = "service_rlszd6m";   // ← kendi Service ID'niz
@@ -61,9 +62,7 @@ function LoadingScreen() {
             animate={{ scale: [1, 2.8, 1], opacity: [0.4, 0, 0.4] }}
             transition={{ duration: 1.8, repeat: Infinity, delay: 0.4 }} />
           <div className="relative bg-amber-500/10 border border-amber-500/30 w-24 h-24 rounded-full flex items-center justify-center">
-            <motion.div animate={{ rotate: [0, 360] }} transition={{ duration: 1.5, repeat: Infinity, ease: "linear" }}>
-              <TrendingUp className="w-10 h-10 text-amber-400" />
-            </motion.div>
+            <img src={logoSvg} alt="CodeABI" className="w-16 h-16" />
           </div>
         </motion.div>
 
@@ -87,7 +86,7 @@ function LoadingScreen() {
           transition={{ delay: 0.35 }}
           className="text-center space-y-1"
         >
-          <p className="text-white font-black text-lg tracking-tight">NAKİT RADAR</p>
+          <p className="text-white font-black text-lg tracking-tight">CodeABI</p>
           <p className="text-slate-500 text-[10px] font-bold uppercase tracking-[0.2em]">Hazırlanıyor…</p>
         </motion.div>
       </div>
@@ -165,7 +164,7 @@ function App() {
       setGeneratedOtp(code);
       await emailjs.send(
         EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID,
-        { to_email: email, otp_code: code, app_name: "Nakit Radar" },
+        { to_email: email, otp_code: code, app_name: "CodeABI" },
         EMAILJS_PUBLIC_KEY
       );
       setStep(2);
@@ -197,7 +196,7 @@ function App() {
       setOtp("");
       await emailjs.send(
         EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID,
-        { to_email: email, otp_code: code, app_name: "Nakit Radar" },
+        { to_email: email, otp_code: code, app_name: "CodeABI" },
         EMAILJS_PUBLIC_KEY
       );
     } catch { triggerError("Kod gönderilemedi."); }
@@ -340,16 +339,14 @@ function App() {
                       <motion.div className="absolute inset-0 bg-amber-500/20 rounded-full" animate={{ scale: [1, 1.8, 1], opacity: [0.4, 0, 0.4] }} transition={{ duration: 3, repeat: Infinity }} />
                       <motion.div className="absolute inset-0 bg-amber-500/10 rounded-full" animate={{ scale: [1, 2.4, 1], opacity: [0.3, 0, 0.3] }} transition={{ duration: 3, repeat: Infinity, delay: 0.5 }} />
                       <div className="relative bg-amber-500/10 border border-amber-500/25 w-16 h-16 rounded-full flex items-center justify-center">
-                        <motion.div animate={{ rotate: [0, 360] }} transition={{ duration: 12, repeat: Infinity, ease: "linear" }}>
-                          <TrendingUp className="w-7 h-7 text-amber-400" />
-                        </motion.div>
+                        <img src={logoSvg} alt="CodeABI" className="w-11 h-11" />
                       </div>
                     </div>
                     <div>
                       <motion.h2 key={String(isRegister)} initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} className="text-2xl font-black tracking-tighter">
                         {isRegister ? "YENİ HESAP" : "HESABA GİRİŞ"}
                       </motion.h2>
-                      <p className="text-slate-600 text-[10px] font-bold uppercase tracking-widest mt-1">NAKİT RADAR · FİNANS PLATFORMU</p>
+                      <p className="text-slate-600 text-[10px] font-bold uppercase tracking-widest mt-1">CodeABI · FİNANS PLATFORMU</p>
                     </div>
                   </motion.div>
 
