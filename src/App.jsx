@@ -18,13 +18,7 @@ import NakitAkisi from "./NakitAkisi";
 import Islemler from "./Islemler";
 import VeriGirisi from "./VeriGirisi";
 import BackgroundAnimation from "./BackgroundAnimation";
-
-// ── EmailJS Yapılandırması — emailjs.com'dan alın (ücretsiz) ───────
-const EMAILJS_SERVICE_ID  = "service_rlszd6m";   // ← kendi Service ID'niz
-const EMAILJS_TEMPLATE_ID = "template_6d8oxxg";  // ← kendi Template ID'niz
-const EMAILJS_PUBLIC_KEY  = "nehGcyJyDJnoDpa2_"; // ← kendi Public Key'iniz
-// Template değişkenleri: {{to_email}}, {{otp_code}}, {{app_name}}
-// ────────────────────────────────────────────────────────────────────
+import logoSvg from "./assets/logo.svg";
 
 const stagger = {
   hidden: {},
@@ -171,14 +165,7 @@ function App() {
       } else {
         result = await signInWithEmailAndPassword(auth, email, password);
       }
-      const code = genCode();
-      setGeneratedOtp(code);
-      await emailjs.send(
-        EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID,
-        { to_email: email, otp_code: code, app_name: "Nakit Radar" },
-        EMAILJS_PUBLIC_KEY
-      );
-      setStep(2);
+      loginWithTransition(result.user);
     } catch (err) {
       isOtpFlow.current = false;
       const code = err?.code;
@@ -188,31 +175,6 @@ function App() {
       else if (code === "auth/invalid-credential") triggerError("E-posta veya şifre hatalı.");
       else triggerError("Giriş başarısız. Bilgilerinizi kontrol edin.");
     } finally { setLoading(false); }
-  };
-
-  const finalizeAuth = () => {
-    if (otp === generatedOtp) {
-      setGeneratedOtp("");
-      loginWithTransition(auth.currentUser);
-    } else {
-      triggerError("Hatalı kod! Lütfen e-postanızı kontrol edin.");
-    }
-  };
-
-  const resendOtp = async () => {
-    setError("");
-    setLoading(true);
-    try {
-      const code = genCode();
-      setGeneratedOtp(code);
-      setOtp("");
-      await emailjs.send(
-        EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID,
-        { to_email: email, otp_code: code, app_name: "Nakit Radar" },
-        EMAILJS_PUBLIC_KEY
-      );
-    } catch { triggerError("Kod gönderilemedi."); }
-    finally { setLoading(false); }
   };
 
   // --- TELEFON ---
