@@ -8,7 +8,7 @@ import {
   ScanLine, Sparkles, RefreshCw, AlertTriangle,
   CheckCircle2, ArrowUpRight, ArrowDownRight,
   LayoutDashboard, BarChart2, Receipt, PlusCircle,
-  User, Save, X, LogOut, PieChart, HelpCircle,
+  User, Save, X, LogOut, PieChart, HelpCircle, Home,
 } from "lucide-react";
 import BackgroundAnimation from "./BackgroundAnimation";
 import YardimPaneli from "./YardimPaneli";
@@ -244,7 +244,8 @@ function ProfilPaneli({ user, onClose }) {
 
 // ── Tab definitions ────────────────────────────────────────────────
 const TABS = [
-  { id: "ozet",     label: "Özet",          icon: LayoutDashboard, path: "/"              },
+  { id: "ana",      label: "Ana Sayfa",     icon: Home,            path: "/"              },
+  { id: "ozet",     label: "Özet",          icon: LayoutDashboard, path: "/ozet"          },
   { id: "islemler", label: "İşlemler",      icon: Receipt,         path: "/islemler"     },
   { id: "analiz",   label: "Analiz",        icon: PieChart,        path: "/analiz"       },
   { id: "giris",    label: "Veri Girişi",   icon: PlusCircle,      path: "/veri-girisi"  },
@@ -337,7 +338,7 @@ export default function Dashboard({ user }) {
   }, []).map(d => ({ ...d, net: d.gelir - d.gider }));
 
   const avatarChar = (user.displayName || user.email || "?")[0].toUpperCase();
-  const activeTabId = TABS.find(t => t.path === location.pathname)?.id || "ozet";
+  const activeTabId = TABS.find(t => t.path === location.pathname)?.id || "ana";
 
   const handleSaveIsletme = async (data) => {
     setIsletme(data);
@@ -468,7 +469,7 @@ export default function Dashboard({ user }) {
 
         <main className="relative max-w-6xl mx-auto px-4 sm:px-6 py-8">
           <AnimatePresence mode="wait">
-            <Outlet context={{ totalGelir, totalGider, netBakiye, riskScore, chartData, olaylar, isletme, handleSaveIsletme, yukleniyor, uid: user.uid }} />
+            <Outlet context={{ user, totalGelir, totalGider, netBakiye, riskScore, chartData, olaylar, isletme, handleSaveIsletme, yukleniyor, uid: user.uid }} />
           </AnimatePresence>
         </main>
       </motion.div>
