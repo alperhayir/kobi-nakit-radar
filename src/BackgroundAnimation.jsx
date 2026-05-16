@@ -11,18 +11,22 @@ export default function BackgroundAnimation() {
     let W = (canvas.width = window.innerWidth);
     let H = (canvas.height = window.innerHeight);
 
+    let CONNECT = Math.max(W, H) * 0.18;
+
     const onResize = () => {
       W = canvas.width = window.innerWidth;
       H = canvas.height = window.innerHeight;
+      CONNECT = Math.max(W, H) * 0.18;
     };
     window.addEventListener("resize", onResize);
 
     /* ── Parçacıklar ── */
-    const N = 130;
+    const N = 180;
+    const spread = Math.max(W, H) * 1.4;
     const particles = Array.from({ length: N }, () => ({
-      x: (Math.random() - 0.5) * 900,
-      y: (Math.random() - 0.5) * 900,
-      z: (Math.random() - 0.5) * 900,
+      x: (Math.random() - 0.5) * spread,
+      y: (Math.random() - 0.5) * spread,
+      z: (Math.random() - 0.5) * spread,
     }));
 
     let angleX = 0;
@@ -38,12 +42,10 @@ export default function BackgroundAnimation() {
       return { y: y * c - z * s, z: y * s + z * c };
     };
     const project = (x, y, z) => {
-      const fov = 700;
-      const sc = fov / (fov + z + 500);
+      const fov = Math.max(W, H) * 0.9;
+      const sc = fov / (fov + z + fov * 0.5);
       return { sx: x * sc + W / 2, sy: y * sc + H / 2, sc };
     };
-
-    const CONNECT = 170;
 
     /* ── Çizim döngüsü ── */
     const draw = () => {
@@ -65,7 +67,7 @@ export default function BackgroundAnimation() {
           const dx = a.sx - b.sx, dy = a.sy - b.sy;
           const dist = Math.sqrt(dx * dx + dy * dy);
           if (dist < CONNECT) {
-            const alpha = (1 - dist / CONNECT) * 0.25;
+            const alpha = (1 - dist / CONNECT) * 0.45;
             ctx.beginPath();
             ctx.moveTo(a.sx, a.sy);
             ctx.lineTo(b.sx, b.sy);
@@ -79,7 +81,7 @@ export default function BackgroundAnimation() {
       /* Noktalar */
       for (const { sx, sy, sc } of pts) {
         const r = Math.max(0.5, sc * 2.5);
-        const alpha = 0.25 + sc * 0.5;
+        const alpha = 0.45 + sc * 0.7;
         ctx.beginPath();
         ctx.arc(sx, sy, r, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(96,165,250,${alpha})`;
@@ -107,7 +109,7 @@ export default function BackgroundAnimation() {
         height: "100%",
         pointerEvents: "none",
         zIndex: 0,
-        opacity: 0.55,
+        opacity: 1,
       }}
     />
   );
