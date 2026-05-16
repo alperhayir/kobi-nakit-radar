@@ -11,7 +11,7 @@ import {
   signInWithPhoneNumber,
 } from "firebase/auth";
 import { motion, AnimatePresence } from "framer-motion";
-import { Mail, Lock, Eye, EyeOff, ChevronRight, ArrowLeft, TrendingUp, RotateCcw, Phone } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, ChevronRight, ArrowLeft, TrendingUp, RotateCcw, Phone, BarChart2, Sparkles, ShieldCheck, PieChart, Activity } from "lucide-react";
 import { Routes, Route } from "react-router-dom";
 import Dashboard, { OzetSayfasi } from "./Dashboard";
 import Islemler from "./Islemler";
@@ -83,6 +83,117 @@ function LoadingScreen() {
         </motion.div>
       </div>
     </motion.div>
+  );
+}
+
+// ── Auth Yan Paneller ────────────────────────────────────────────────
+function AuthSolPanel() {
+  const ozellikler = [
+    { icon: TrendingUp, baslik: "Nakit Takibi",      aciklama: "Gelir ve giderlerinizi anlık izleyin",          renk: "text-emerald-400", bg: "bg-emerald-500/10 border-emerald-500/20" },
+    { icon: PieChart,   baslik: "Kategori Analizi", aciklama: "Harcama alışkanlıklarınızı keşfedin",        renk: "text-purple-400",  bg: "bg-purple-500/10 border-purple-500/20"  },
+    { icon: BarChart2,  baslik: "Akıllı Raporlar",  aciklama: "Excel ve PDF formatında rapor alın",          renk: "text-blue-400",    bg: "bg-blue-500/10 border-blue-500/20"     },
+    { icon: Sparkles,   baslik: "AI Analizi",       aciklama: "Yapay zeka destekli finansal öngörüler",    renk: "text-amber-400",   bg: "bg-amber-500/10 border-amber-500/20"   },
+  ];
+
+  return (
+    <div className="hidden xl:flex flex-col flex-1 gap-6 max-w-xs">
+      <motion.div
+        initial={{ opacity: 0, x: -30 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ delay: 0.3, duration: 0.6 }}
+      >
+        <p className="text-amber-400 text-[10px] font-black uppercase tracking-widest mb-2">KOBİ FİNANS PLATFORMU</p>
+        <h1 className="text-2xl font-black tracking-tight leading-snug text-white">
+          İşletmenizi<br />
+          <span className="text-amber-400">finansal olarak</span><br />
+          güçlendirin
+        </h1>
+        <p className="text-slate-500 text-sm mt-3 leading-relaxed">
+          Nakit akışınızı anlık izleyin, riskleri erkenden tespit edin.
+        </p>
+      </motion.div>
+
+      <div className="space-y-3">
+        {ozellikler.map((o, i) => {
+          const Icon = o.icon;
+          return (
+            <motion.div
+              key={o.baslik}
+              initial={{ opacity: 0, x: -20 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: 0.45 + i * 0.1 }}
+              className={`flex items-center gap-3 p-3.5 rounded-2xl border ${o.bg} backdrop-blur-sm`}
+            >
+              <div className={`p-2 rounded-xl ${o.bg}`}>
+                <Icon className={`w-4 h-4 ${o.renk}`} />
+              </div>
+              <div>
+                <p className={`text-xs font-black ${o.renk}`}>{o.baslik}</p>
+                <p className="text-slate-500 text-[10px] leading-relaxed">{o.aciklama}</p>
+              </div>
+            </motion.div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function AuthSagPanel() {
+  const metrikler = [
+    { deger: "₺2.4M+",  etiket: "Takip Edilen Nakit",     icon: TrendingUp,  renk: "text-emerald-400", bg: "bg-emerald-500/10 border-emerald-500/20", trend: "+12%" },
+    { deger: "%94",     etiket: "Kullanıcı Memnuniyeti", icon: ShieldCheck, renk: "text-amber-400",   bg: "bg-amber-500/10 border-amber-500/20",   trend: "+3%"  },
+    { deger: "1.200+",  etiket: "Aktif İşletme",          icon: Activity,    renk: "text-blue-400",    bg: "bg-blue-500/10 border-blue-500/20",     trend: "+28%" },
+  ];
+
+  return (
+    <div className="hidden xl:flex flex-col flex-1 gap-5 max-w-xs">
+      <motion.div
+        initial={{ opacity: 0, x: 30 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ delay: 0.3, duration: 0.6 }}
+      >
+        <p className="text-blue-400 text-[10px] font-black uppercase tracking-widest mb-2">PLATFORM VERİLERİ</p>
+        <h2 className="text-xl font-black tracking-tight text-white leading-snug">
+          Güvenilir finansal<br />
+          <span className="text-blue-400">takip platformu</span>
+        </h2>
+      </motion.div>
+
+      <div className="space-y-3">
+        {metrikler.map((m, i) => {
+          const Icon = m.icon;
+          return (
+            <motion.div
+              key={m.etiket}
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: 0.45 + i * 0.12 }}
+              className={`p-4 rounded-2xl border ${m.bg} backdrop-blur-sm`}
+            >
+              <div className="flex items-center justify-between mb-1.5">
+                <Icon className={`w-4 h-4 ${m.renk}`} />
+                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${m.bg} ${m.renk}`}>{m.trend}</span>
+              </div>
+              <p className={`text-2xl font-black tracking-tight ${m.renk}`}>{m.deger}</p>
+              <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest mt-0.5">{m.etiket}</p>
+            </motion.div>
+          );
+        })}
+      </div>
+
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.9 }}
+        className="bg-gradient-to-br from-amber-500/8 to-transparent border border-amber-500/15 rounded-2xl p-4"
+      >
+        <p className="text-amber-400 text-xs font-black mb-1.5">🔒 Güvenli &amp; Şifreli</p>
+        <p className="text-slate-500 text-[10px] leading-relaxed">
+          Firebase altyapısı ile verileriniz güvenle saklanır. Google güvencesiyle korunur.
+        </p>
+      </motion.div>
+    </div>
   );
 }
 
@@ -284,12 +395,19 @@ function App() {
         ) : (
           <motion.div
             key="auth"
-            initial={{ opacity: 0, y: 48, scale: 0.94 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -30, scale: 0.94 }}
-            transition={{ type: "spring", stiffness: 260, damping: 26 }}
-            className="bg-[#0C1829] border border-[#1E3A5F] p-8 rounded-[2.5rem] w-full max-w-md shadow-2xl relative overflow-hidden"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0, scale: 0.97 }}
+            transition={{ duration: 0.3 }}
+            className="w-full max-w-6xl flex items-center justify-center gap-10 px-4"
           >
+            <AuthSolPanel />
+            <motion.div
+              initial={{ opacity: 0, y: 48, scale: 0.94 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ type: "spring", stiffness: 260, damping: 26 }}
+              className="bg-[#0C1829] border border-[#1E3A5F] p-8 rounded-[2.5rem] w-full max-w-md shadow-2xl relative overflow-hidden shrink-0"
+            >
             {/* Kart iç glow */}
             <div className="absolute inset-0 rounded-[2.5rem] bg-gradient-to-br from-amber-500/4 via-transparent to-blue-900/6 pointer-events-none" />
             <div className="absolute top-0 left-1/2 -translate-x-1/2 w-48 h-px bg-gradient-to-r from-transparent via-amber-500/30 to-transparent" />
@@ -532,6 +650,8 @@ function App() {
                 </motion.div>
               )}
             </AnimatePresence>
+          </motion.div>
+            <AuthSagPanel />
           </motion.div>
         )}
       </AnimatePresence>
