@@ -14,6 +14,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Mail, Lock, Eye, EyeOff, ChevronRight, ArrowLeft, TrendingUp, RotateCcw, Phone, BarChart2, Sparkles, ShieldCheck, PieChart, Activity } from "lucide-react";
 import { Routes, Route } from "react-router-dom";
 import Dashboard, { OzetSayfasi } from "./Dashboard";
+import AnaSayfa from "./AnaSayfa";
 import Islemler from "./Islemler";
 import VeriGirisi from "./VeriGirisi";
 import KategoriAnaliz from "./KategoriAnaliz";
@@ -385,11 +386,12 @@ function App() {
         ) : user ? (
           <Routes>
             <Route element={<Dashboard user={user} />}>
-              <Route index element={<OzetSayfasi />} />
+              <Route index element={<AnaSayfa />} />
+              <Route path="/ozet" element={<OzetSayfasi />} />
               <Route path="/islemler" element={<Islemler />} />
               <Route path="/analiz" element={<KategoriAnaliz />} />
               <Route path="/veri-girisi" element={<VeriGirisi />} />
-              <Route path="*" element={<OzetSayfasi />} />
+              <Route path="*" element={<AnaSayfa />} />
             </Route>
           </Routes>
         ) : (
