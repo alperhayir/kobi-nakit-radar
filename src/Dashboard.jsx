@@ -8,7 +8,7 @@ import {
   ScanLine, Sparkles, RefreshCw, AlertTriangle,
   CheckCircle2, ArrowUpRight, ArrowDownRight,
   LayoutDashboard, BarChart2, Receipt, PlusCircle,
-  User, Save, X, LogOut
+  User, Save, X, LogOut, PieChart
 } from "lucide-react";
 import BackgroundAnimation from "./BackgroundAnimation";
 import logoSvg from "./assets/logo.svg";
@@ -243,10 +243,10 @@ function ProfilPaneli({ user, onClose }) {
 
 // ── Tab definitions ────────────────────────────────────────────────
 const TABS = [
-  { id: "ozet",     label: "Özet",        icon: LayoutDashboard, path: "/"            },
-  { id: "akis",     label: "Nakit Akışı", icon: BarChart2,       path: "/nakit-akisi" },
-  { id: "islemler", label: "İşlemler",    icon: Receipt,         path: "/islemler"    },
-  { id: "giris",    label: "Veri Girişi", icon: PlusCircle,      path: "/veri-girisi" },
+  { id: "ozet",     label: "Özet",          icon: LayoutDashboard, path: "/"              },
+  { id: "islemler", label: "İşlemler",      icon: Receipt,         path: "/islemler"     },
+  { id: "analiz",   label: "Analiz",        icon: PieChart,        path: "/analiz"       },
+  { id: "giris",    label: "Veri Girişi",   icon: PlusCircle,      path: "/veri-girisi"  },
 ];
 
 // ── Özet Sayfası ───────────────────────────────────────────────────

@@ -14,9 +14,9 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Mail, Lock, Eye, EyeOff, ChevronRight, ArrowLeft, TrendingUp, RotateCcw, Phone } from "lucide-react";
 import { Routes, Route } from "react-router-dom";
 import Dashboard, { OzetSayfasi } from "./Dashboard";
-import NakitAkisi from "./NakitAkisi";
 import Islemler from "./Islemler";
 import VeriGirisi from "./VeriGirisi";
+import KategoriAnaliz from "./KategoriAnaliz";
 import BackgroundAnimation from "./BackgroundAnimation";
 import logoSvg from "./assets/logo.svg";
 
@@ -275,8 +275,8 @@ function App() {
           <Routes>
             <Route element={<Dashboard user={user} />}>
               <Route index element={<OzetSayfasi />} />
-              <Route path="/nakit-akisi" element={<NakitAkisi />} />
               <Route path="/islemler" element={<Islemler />} />
+              <Route path="/analiz" element={<KategoriAnaliz />} />
               <Route path="/veri-girisi" element={<VeriGirisi />} />
               <Route path="*" element={<OzetSayfasi />} />
             </Route>
