@@ -7,6 +7,7 @@ import {
   LayoutDashboard, Receipt, PieChart, PlusCircle,
   Building2, AlertTriangle, Sparkles, RefreshCw, CheckCircle2,
 } from "lucide-react";
+import { getNakitInsight, isGeminiConfigured } from "./services/gemini";
 
 const fmt = (n) =>
   new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 }).format(n);
@@ -355,27 +356,55 @@ function SonIslemler({ olaylar }) {
 }
 
 // ── AI Günün İpucu (self-contained) ────────────────────────────────
-function AiIpucu({ riskScore }) {
+function seviyeStyle(seviye) {
+  if (seviye === "iyi")    return { icon: CheckCircle2,  color: "text-emerald-400" };
+  if (seviye === "kritik") return { icon: TrendingDown,  color: "text-red-400"     };
+  return                          { icon: AlertTriangle, color: "text-amber-400"   };
+}
+
+function AiIpucu({ riskScore = 0, totalGelir = 0, totalGider = 0, netBakiye = 0, olaylar = [] }) {
   const [loading, setLoading] = useState(false);
   const [insight, setInsight] = useState(null);
+  const [baslik, setBaslik] = useState(null);
+  const [aiAktif, setAiAktif] = useState(false);
 
-  const insights = [
-    { icon: AlertTriangle, color: "text-amber-400", text: "10 Mayıs ve 20 Mayıs tarihlerinde giderler geliri aşmış. Bu tarihlere dikkat edin." },
-    { icon: CheckCircle2, color: "text-emerald-400", text: "1 Mayıs ve 25 Mayıs güçlü nakit akışı gösteriyor. Bu dönemlerde yatırım fırsatı değerlendirilebilir." },
-    { icon: TrendingDown, color: "text-red-400", text: `Toplam gider/gelir oranınız %${riskScore}. Gider kontrolü için bütçe limiti tanımlamanız önerilir.` },
+  const fallbackInsights = [
+    { icon: AlertTriangle, color: "text-amber-400",   text: "10 Mayıs ve 20 Mayıs tarihlerinde giderler geliri aşmış. Bu tarihlere dikkat edin." },
+    { icon: CheckCircle2,  color: "text-emerald-400", text: "1 Mayıs ve 25 Mayıs güçlü nakit akışı gösteriyor. Bu dönemlerde yatırım fırsatı değerlendirilebilir." },
+    { icon: TrendingDown,  color: "text-red-400",     text: `Toplam gider/gelir oranınız %${riskScore}. Gider kontrolü için bütçe limiti tanımlamanız önerilir.` },
   ];
+  const pickFallback = () => fallbackInsights[Math.floor(Math.random() * fallbackInsights.length)];
 
-  const loadInsight = () => {
+  const loadInsight = async () => {
     setLoading(true);
     setInsight(null);
-    setTimeout(() => {
-      const random = insights[Math.floor(Math.random() * insights.length)];
-      setInsight(random);
+    setBaslik(null);
+
+    if (!isGeminiConfigured()) {
+      setAiAktif(false);
+      setTimeout(() => {
+        setInsight(pickFallback());
+        setLoading(false);
+      }, 600);
+      return;
+    }
+
+    try {
+      const r = await getNakitInsight({ totalGelir, totalGider, netBakiye, riskScore, olaylar });
+      const style = seviyeStyle(r.seviye);
+      setInsight({ icon: style.icon, color: style.color, text: r.mesaj });
+      setBaslik(r.baslik);
+      setAiAktif(true);
+    } catch (e) {
+      console.warn("Gemini insight basarisiz, fallback gosteriliyor:", e?.code || e?.message || e);
+      setAiAktif(false);
+      setInsight(pickFallback());
+    } finally {
       setLoading(false);
-    }, 1200);
+    }
   };
 
-  useEffect(() => { loadInsight(); }, []);
+  useEffect(() => { loadInsight(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <motion.div variants={item} className="space-y-3">
@@ -388,9 +417,16 @@ function AiIpucu({ riskScore }) {
 
       <div className="bg-gradient-to-br from-amber-500/8 to-yellow-600/4 border border-amber-500/20 rounded-3xl p-5 space-y-3 bg-[#0C1829]">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-amber-400" />
-            <span className="text-[10px] font-black text-amber-400 uppercase tracking-widest">AI Nakit Analizi</span>
+          <div className="flex items-center gap-2 min-w-0">
+            <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+            <span className="text-[10px] font-black text-amber-400 uppercase tracking-widest truncate">
+              {baslik || "AI Nakit Analizi"}
+            </span>
+            {aiAktif && (
+              <span className="text-[9px] font-black text-emerald-400/80 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded-full uppercase tracking-widest">
+                Gemini
+              </span>
+            )}
           </div>
           <motion.button
             whileTap={{ scale: 0.88 }}
@@ -438,7 +474,15 @@ function AiIpucu({ riskScore }) {
 // ── Ana Sayfa ──────────────────────────────────────────────────────
 export default function AnaSayfa() {
   const ctx = useOutletContext();
-  const { user, isletme = {}, olaylar = [], riskScore = 0 } = ctx || {};
+  const {
+    user,
+    isletme = {},
+    olaylar = [],
+    riskScore = 0,
+    totalGelir = 0,
+    totalGider = 0,
+    netBakiye = 0,
+  } = ctx || {};
 
   return (
     <motion.div
@@ -464,7 +508,13 @@ export default function AnaSayfa() {
             <SonIslemler olaylar={olaylar} />
           </div>
           <div className="lg:col-span-2">
-            <AiIpucu riskScore={riskScore} />
+            <AiIpucu
+              riskScore={riskScore}
+              totalGelir={totalGelir}
+              totalGider={totalGider}
+              netBakiye={netBakiye}
+              olaylar={olaylar}
+            />
           </div>
         </div>
       </motion.div>
