@@ -8,6 +8,7 @@ import {
   Building2, AlertTriangle, Sparkles, RefreshCw, CheckCircle2,
 } from "lucide-react";
 import { getNakitInsight, isGeminiConfigured } from "./services/gemini";
+import { hesaplaYerelIpucu } from "./services/yerelIpucu";
 
 const fmt = (n) =>
   new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 }).format(n);
@@ -362,18 +363,24 @@ function seviyeStyle(seviye) {
   return                          { icon: AlertTriangle, color: "text-amber-400"   };
 }
 
-function AiIpucu({ riskScore = 0, totalGelir = 0, totalGider = 0, netBakiye = 0, olaylar = [] }) {
+function AiIpucu({ riskScore = 0, totalGelir = 0, totalGider = 0, netBakiye = 0, olaylar = [], isletme = {} }) {
   const [loading, setLoading] = useState(false);
   const [insight, setInsight] = useState(null);
   const [baslik, setBaslik] = useState(null);
   const [aiAktif, setAiAktif] = useState(false);
 
-  const fallbackInsights = [
-    { icon: AlertTriangle, color: "text-amber-400",   text: "10 Mayıs ve 20 Mayıs tarihlerinde giderler geliri aşmış. Bu tarihlere dikkat edin." },
-    { icon: CheckCircle2,  color: "text-emerald-400", text: "1 Mayıs ve 25 Mayıs güçlü nakit akışı gösteriyor. Bu dönemlerde yatırım fırsatı değerlendirilebilir." },
-    { icon: TrendingDown,  color: "text-red-400",     text: `Toplam gider/gelir oranınız %${riskScore}. Gider kontrolü için bütçe limiti tanımlamanız önerilir.` },
-  ];
-  const pickFallback = () => fallbackInsights[Math.floor(Math.random() * fallbackInsights.length)];
+  const yerelIpucuGoster = () => {
+    const yerel = hesaplaYerelIpucu({
+      olaylar,
+      mevcutKasa: isletme?.mevcutKasa || 0,
+      gunlukSatis: isletme?.gunlukSatis || 0,
+      riskScore,
+    });
+    const style = seviyeStyle(yerel.seviye);
+    setBaslik(yerel.baslik);
+    setInsight({ icon: style.icon, color: style.color, text: yerel.text });
+    setAiAktif(false);
+  };
 
   const loadInsight = async () => {
     setLoading(true);
@@ -381,11 +388,8 @@ function AiIpucu({ riskScore = 0, totalGelir = 0, totalGider = 0, netBakiye = 0,
     setBaslik(null);
 
     if (!isGeminiConfigured()) {
-      setAiAktif(false);
-      setTimeout(() => {
-        setInsight(pickFallback());
-        setLoading(false);
-      }, 600);
+      yerelIpucuGoster();
+      setLoading(false);
       return;
     }
 
@@ -398,13 +402,13 @@ function AiIpucu({ riskScore = 0, totalGelir = 0, totalGider = 0, netBakiye = 0,
     } catch (e) {
       console.warn("Gemini insight basarisiz, fallback gosteriliyor:", e?.code || e?.message || e);
       setAiAktif(false);
-      setInsight(pickFallback());
+      yerelIpucuGoster();
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => { loadInsight(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { yerelIpucuGoster(); }, [olaylar, isletme, riskScore]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <motion.div variants={item} className="space-y-3">
@@ -514,6 +518,7 @@ export default function AnaSayfa() {
               totalGider={totalGider}
               netBakiye={netBakiye}
               olaylar={olaylar}
+              isletme={isletme}
             />
           </div>
         </div>

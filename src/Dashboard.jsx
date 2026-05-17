@@ -12,9 +12,11 @@ import {
 } from "lucide-react";
 import BackgroundAnimation from "./BackgroundAnimation";
 import YardimPaneli from "./YardimPaneli";
+import FloatingFinansAsistani from "./FloatingFinansAsistani";
 import logoSvg from "./assets/logo.svg";
-import { subscribeToNakitOlaylari, getIsletmeBilgileri, saveIsletmeBilgileri, seedDemoDataIfNeeded } from "./services/firestore";
+import { subscribeToNakitOlaylari, getIsletmeBilgileri, saveIsletmeBilgileri, ensureUserProfile } from "./services/firestore";
 import { getNakitInsight, isGeminiConfigured } from "./services/gemini";
+import { hesaplaYerelIpucu } from "./services/yerelIpucu";
 
 const fmt = (n) =>
   new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 }).format(n);
@@ -68,18 +70,24 @@ function seviyeStyle(seviye) {
   return                          { icon: AlertTriangle,  color: "text-amber-400"   };
 }
 
-function AiInsight({ riskScore = 0, totalGelir = 0, totalGider = 0, netBakiye = 0, olaylar = [] }) {
+function AiInsight({ riskScore = 0, totalGelir = 0, totalGider = 0, netBakiye = 0, olaylar = [], isletme = {} }) {
   const [loading, setLoading] = useState(false);
   const [insight, setInsight] = useState(null);
   const [baslik, setBaslik] = useState(null);
   const [aiAktif, setAiAktif] = useState(false);
 
-  const fallbackInsights = [
-    { icon: AlertTriangle, color: "text-amber-400",   text: "10 Mayıs ve 20 Mayıs tarihlerinde giderler geliri aşmış. Bu tarihlere dikkat edin." },
-    { icon: CheckCircle2,  color: "text-emerald-400", text: "1 Mayıs ve 25 Mayıs güçlü nakit akışı gösteriyor. Bu dönemlerde yatırım fırsatı değerlendirilebilir." },
-    { icon: TrendingDown,  color: "text-red-400",     text: `Toplam gider/gelir oranınız %${riskScore}. Gider kontrolü için bütçe limiti tanımlamanız önerilir.` },
-  ];
-  const pickFallback = () => fallbackInsights[Math.floor(Math.random() * fallbackInsights.length)];
+  const yerelIpucuGoster = () => {
+    const yerel = hesaplaYerelIpucu({
+      olaylar,
+      mevcutKasa: isletme?.mevcutKasa || 0,
+      gunlukSatis: isletme?.gunlukSatis || 0,
+      riskScore,
+    });
+    const style = seviyeStyle(yerel.seviye);
+    setBaslik(yerel.baslik);
+    setInsight({ icon: style.icon, color: style.color, text: yerel.text });
+    setAiAktif(false);
+  };
 
   const loadInsight = async () => {
     setLoading(true);
@@ -87,11 +95,8 @@ function AiInsight({ riskScore = 0, totalGelir = 0, totalGider = 0, netBakiye = 
     setBaslik(null);
 
     if (!isGeminiConfigured()) {
-      setAiAktif(false);
-      setTimeout(() => {
-        setInsight(pickFallback());
-        setLoading(false);
-      }, 600);
+      yerelIpucuGoster();
+      setLoading(false);
       return;
     }
 
@@ -104,13 +109,13 @@ function AiInsight({ riskScore = 0, totalGelir = 0, totalGider = 0, netBakiye = 
     } catch (e) {
       console.warn("Gemini insight basarisiz, fallback gosteriliyor:", e?.code || e?.message || e);
       setAiAktif(false);
-      setInsight(pickFallback());
+      yerelIpucuGoster();
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => { loadInsight(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { yerelIpucuGoster(); }, [olaylar, isletme, riskScore]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="bg-gradient-to-br from-amber-500/8 to-yellow-600/4 border border-amber-500/20 rounded-3xl p-5 space-y-3 bg-[#0C1829]">
@@ -289,7 +294,7 @@ const TABS = [
 
 // ── Özet Sayfası ───────────────────────────────────────────────────
 export function OzetSayfasi() {
-  const { totalGelir, totalGider, netBakiye, riskScore, olaylar } = React.useContext(DashboardContext);
+  const { totalGelir, totalGider, netBakiye, riskScore, olaylar, isletme } = React.useContext(DashboardContext);
 
   return (
     <motion.div
@@ -314,6 +319,7 @@ export function OzetSayfasi() {
           totalGider={totalGider}
           netBakiye={netBakiye}
           olaylar={olaylar}
+          isletme={isletme}
         />
       </motion.div>
     </motion.div>
@@ -336,7 +342,11 @@ export default function Dashboard({ user }) {
     let unsubscribe;
 
     const init = async () => {
-      await seedDemoDataIfNeeded(user.uid);
+      try {
+        await ensureUserProfile(user.uid);
+      } catch (e) {
+        console.error("Profil oluşturulamadı:", e);
+      }
 
       const bilgiler = await getIsletmeBilgileri(user.uid);
       if (bilgiler) {
@@ -347,10 +357,17 @@ export default function Dashboard({ user }) {
         });
       }
 
-      unsubscribe = subscribeToNakitOlaylari(user.uid, (data) => {
-        setOlaylar(data);
-        setYukleniyor(false);
-      });
+      unsubscribe = subscribeToNakitOlaylari(
+        user.uid,
+        (data) => {
+          setOlaylar(data);
+          setYukleniyor(false);
+        },
+        (err) => {
+          console.error("Nakit olayları dinlenemedi:", err);
+          setYukleniyor(false);
+        }
+      );
     };
 
     init();
@@ -514,6 +531,7 @@ export default function Dashboard({ user }) {
             <Outlet context={{ user, totalGelir, totalGider, netBakiye, riskScore, chartData, olaylar, isletme, handleSaveIsletme, yukleniyor, uid: user.uid }} />
           </AnimatePresence>
         </main>
+        <FloatingFinansAsistani />
       </motion.div>
     </DashboardContext.Provider>
   );
