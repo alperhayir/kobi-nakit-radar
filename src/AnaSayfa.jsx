@@ -89,17 +89,24 @@ function HosGeldinBandi({ user, isletme }) {
 }
 
 // ── Bugünün Özeti ──────────────────────────────────────────────────
-function BugunMiniKart({ label, value, icon: Icon, color, accent }) {
+function BugunMiniKart({ label, value, icon: Icon, color, trend }) {
+  const isPositive = trend >= 0;
   return (
     <div className="bg-[#0C1829]/80 backdrop-blur border border-white/8 rounded-3xl p-5 relative overflow-hidden">
-      <div className={`absolute -top-6 -right-6 w-20 h-20 ${color} rounded-full blur-2xl opacity-15`} />
+      <div className={`absolute -top-6 -right-6 w-24 h-24 ${color} rounded-full blur-2xl opacity-20`} />
       <div className="flex items-start justify-between mb-3">
         <div className={`p-2.5 rounded-2xl ${color} bg-opacity-15 border border-opacity-20 border-current`}>
-          <Icon className={`w-4 h-4 ${accent}`} />
+          <Icon className={`w-5 h-5 ${color.replace("bg-", "text-")}`} />
         </div>
+        {trend !== undefined && (
+          <span className={`flex items-center gap-1 text-[10px] font-black px-2 py-1 rounded-full ${isPositive ? "bg-emerald-500/15 text-emerald-400" : "bg-red-500/15 text-red-400"}`}>
+            {isPositive ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
+            {Math.abs(trend)}%
+          </span>
+        )}
       </div>
       <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest mb-1">{label}</p>
-      <p className="text-white text-lg font-black tracking-tight">{value}</p>
+      <p className="text-white text-xl font-black tracking-tight">{value}</p>
     </div>
   );
 }
@@ -136,21 +143,18 @@ function BugununOzeti({ olaylar }) {
           value={fmt(bugunGelir)}
           icon={TrendingUp}
           color="bg-emerald-500"
-          accent="text-emerald-400"
         />
         <BugunMiniKart
           label="Bugünkü Gider"
           value={fmt(bugunGider)}
           icon={TrendingDown}
           color="bg-red-500"
-          accent="text-red-400"
         />
         <BugunMiniKart
           label="Bugünkü Net"
           value={`${bugunNet >= 0 ? "+" : ""}${fmt(bugunNet)}`}
           icon={Wallet}
           color={bugunNet >= 0 ? "bg-amber-500" : "bg-orange-500"}
-          accent={bugunNet >= 0 ? "text-amber-400" : "text-orange-400"}
         />
       </div>
     </motion.div>
