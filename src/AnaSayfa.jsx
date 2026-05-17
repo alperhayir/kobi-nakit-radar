@@ -291,9 +291,7 @@ function ModulKapilari() {
 // ── Son İşlemler Akışı ─────────────────────────────────────────────
 function SonIslemler({ olaylar }) {
   const navigate = useNavigate();
-  const son = [...olaylar]
-    .sort((a, b) => (b.tarih || "").localeCompare(a.tarih || ""))
-    .slice(0, 5);
+  const son = olaylar.slice(0, 5);
 
   return (
     <motion.div

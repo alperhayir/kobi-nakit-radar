@@ -364,6 +364,11 @@ export default function Dashboard({ user }) {
   const netBakiye  = totalGelir - totalGider;
   const riskScore  = totalGelir > 0 ? Math.round((totalGider / totalGelir) * 100) : 0;
 
+  // İşlemlerden otomatik hesaplanan değerler
+  const _gunlerSet = new Set(gelirOlaylari.map(o => o.tarih));
+  const computedMevcutKasa  = netBakiye;
+  const computedGunlukSatis = _gunlerSet.size > 0 ? totalGelir / _gunlerSet.size : 0;
+
   const chartData = olaylar.reduce((acc, o) => {
     const existing = acc.find(d => d.tarih === o.tarih);
     if (existing) {
@@ -388,7 +393,7 @@ export default function Dashboard({ user }) {
   };
 
   return (
-    <DashboardContext.Provider value={{ totalGelir, totalGider, netBakiye, riskScore, chartData, olaylar, isletme, handleSaveIsletme, yukleniyor, uid: user.uid }}>
+    <DashboardContext.Provider value={{ totalGelir, totalGider, netBakiye, riskScore, chartData, olaylar, isletme: { ...isletme, mevcutKasa: computedMevcutKasa, gunlukSatis: computedGunlukSatis }, handleSaveIsletme, yukleniyor, uid: user.uid }}>
       <motion.div
         key="dashboard"
         className="min-h-screen bg-[#0A1628] text-white"
