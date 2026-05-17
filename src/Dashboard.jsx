@@ -421,13 +421,13 @@ export default function Dashboard({ user }) {
           <div className="max-w-6xl mx-auto px-6">
             <div className="flex items-center justify-between py-3">
               <div className="flex items-center gap-6">
-                <div className="flex items-center gap-3 shrink-0">
+                <NavLink to="/" className="flex items-center gap-3 shrink-0 hover:opacity-80 transition-opacity">
                   <img src={logoSvg} alt="CodeABI" className="w-9 h-9" />
                   <div>
                     <span className="font-black text-sm tracking-tighter">CodeABI</span>
                     <span className="text-blue-300/50 text-[10px] font-bold uppercase tracking-widest block -mt-0.5">FİNANS PLATFORMU</span>
                   </div>
-                </div>
+                </NavLink>
 
                 <nav className="hidden sm:flex items-end gap-0 h-full">
                   {TABS.map((tab) => {

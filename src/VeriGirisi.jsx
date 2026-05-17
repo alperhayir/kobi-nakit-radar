@@ -73,7 +73,7 @@ export default function VeriGirisi() {
 
   const openEkle = () => {
     setDuzenlenenId(null);
-    setForm({ ...EMPTY_FORM, tarih: todayISO() });
+    setForm(EMPTY_FORM);
     setModalAcik(true);
   };
 
@@ -93,8 +93,7 @@ export default function VeriGirisi() {
   };
 
   const handleKaydet = async () => {
-    if (!form.baslik || !form.tutar) return;
-    if (!form.tarih) return;
+    if (!form.baslik || !form.tutar || !form.tarih) return;
     setKaydetLoading(true);
     const payload = { ...form, tutar: parseFloat(form.tutar) };
     try {
@@ -569,27 +568,15 @@ export default function VeriGirisi() {
                     </select>
                   </div>
 
-                  {duzenlenenId ? (
-                    <div className="space-y-1.5">
-                      <label className="text-slate-500 text-[10px] font-black uppercase tracking-widest">Tarih</label>
-                      <input
-                        type="date"
-                        value={form.tarih}
-                        onChange={e => setForm(s => ({ ...s, tarih: e.target.value }))}
-                        className="w-full bg-[#071020]/60 border border-white/10 p-3.5 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm text-white [color-scheme:dark]"
-                      />
-                    </div>
-                  ) : (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <label className="text-slate-500 text-[10px] font-black uppercase tracking-widest">Tarih</label>
-                        <span className="text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">Otomatik</span>
-                      </div>
-                      <div className="w-full bg-[#071020]/60 border border-amber-500/20 p-3.5 rounded-2xl text-sm font-bold text-amber-300">
-                        {new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", year: "numeric" }).format(new Date())}
-                      </div>
-                    </div>
-                  )}
+                  <div className="space-y-1.5">
+                    <label className="text-slate-500 text-[10px] font-black uppercase tracking-widest">Tarih</label>
+                    <input
+                      type="date"
+                      value={form.tarih}
+                      onChange={e => setForm(s => ({ ...s, tarih: e.target.value }))}
+                      className="w-full bg-[#071020]/60 border border-white/10 p-3.5 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm text-white [color-scheme:dark]"
+                    />
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-3 gap-4">
