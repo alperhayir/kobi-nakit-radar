@@ -14,14 +14,6 @@ import {
 const fmt = (n) =>
   new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 }).format(n);
 
-const todayISO = () => {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-};
-
 const KATEGORILER = ["Kira", "Maaş", "Tedarikçi", "Satış", "Fatura", "Diğer"];
 const DURUMLAR = ["Kesin", "Beklenen", "Gecikmiş"];
 const TEKRARLAMA = ["Yok", "Aylık", "Haftalık"];
@@ -51,16 +43,8 @@ export default function VeriGirisi() {
 
   useEffect(() => { setLocalIsletme(isletme); }, [isletme]);
 
-  // ── Otomatik hesaplanan değerler ──
-  const mevcutKasa = olaylar.reduce((s, o) => o.tip === "giris" ? s + (o.tutar || 0) : s - (o.tutar || 0), 0);
-  const gunlerSet = new Set(olaylar.filter(o => o.tip === "giris").map(o => o.tarih));
-  const gunlukSatis = gunlerSet.size > 0
-    ? olaylar.filter(o => o.tip === "giris").reduce((s, o) => s + (o.tutar || 0), 0) / gunlerSet.size
-    : 0;
-
   const handleIsletmeKaydet = async () => {
-    const payload = { ...localIsletme, mevcutKasa, gunlukSatis };
-    await handleSaveIsletme(payload);
+    await handleSaveIsletme(localIsletme);
     setIsletmeKaydedildi(true);
     setTimeout(() => setIsletmeKaydedildi(false), 2000);
   };
@@ -73,7 +57,7 @@ export default function VeriGirisi() {
 
   const openEkle = () => {
     setDuzenlenenId(null);
-    setForm({ ...EMPTY_FORM, tarih: todayISO() });
+    setForm(EMPTY_FORM);
     setModalAcik(true);
   };
 
@@ -93,8 +77,7 @@ export default function VeriGirisi() {
   };
 
   const handleKaydet = async () => {
-    if (!form.baslik || !form.tutar) return;
-    if (!form.tarih) return;
+    if (!form.baslik || !form.tutar || !form.tarih) return;
     setKaydetLoading(true);
     const payload = { ...form, tutar: parseFloat(form.tutar) };
     try {
@@ -180,30 +163,32 @@ export default function VeriGirisi() {
             />
           </div>
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label className="text-slate-500 text-[10px] font-black uppercase tracking-widest">Mevcut Kasa (₺)</label>
-              <span className="text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">Otomatik</span>
-            </div>
+            <label className="text-slate-500 text-[10px] font-black uppercase tracking-widest">Mevcut Kasa (₺)</label>
             <div className="relative">
               <Banknote className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
-              <div className="w-full bg-[#071020]/60 border border-amber-500/20 p-3.5 pl-10 rounded-2xl text-sm font-bold text-amber-300">
-                {fmt(mevcutKasa)}
-              </div>
+              <input
+                type="number"
+                min="0"
+                placeholder="0"
+                value={localIsletme.mevcutKasa}
+                onChange={e => setLocalIsletme(s => ({ ...s, mevcutKasa: parseFloat(e.target.value) || 0 }))}
+                className="w-full bg-[#071020]/60 border border-white/10 p-3.5 pl-10 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm text-amber-300 placeholder:text-slate-600"
+              />
             </div>
-            <p className="text-slate-600 text-[10px]">Tüm gelir ve gider işlemlerinden otomatik hesaplanır.</p>
           </div>
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label className="text-slate-500 text-[10px] font-black uppercase tracking-widest">Günlük Ort. Satış (₺)</label>
-              <span className="text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Otomatik</span>
-            </div>
+            <label className="text-slate-500 text-[10px] font-black uppercase tracking-widest">Günlük Ort. Satış (₺)</label>
             <div className="relative">
               <ShoppingCart className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
-              <div className="w-full bg-[#071020]/60 border border-emerald-500/20 p-3.5 pl-10 rounded-2xl text-sm font-bold text-emerald-300">
-                {fmt(gunlukSatis)}
-              </div>
+              <input
+                type="number"
+                min="0"
+                placeholder="0"
+                value={localIsletme.gunlukSatis}
+                onChange={e => setLocalIsletme(s => ({ ...s, gunlukSatis: parseFloat(e.target.value) || 0 }))}
+                className="w-full bg-[#071020]/60 border border-white/10 p-3.5 pl-10 rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500/40 transition-all text-sm text-emerald-300 placeholder:text-slate-600"
+              />
             </div>
-            <p className="text-slate-600 text-[10px]">Toplam gelir ÷ işlem yapılan gün sayısı ({gunlerSet.size} gün).</p>
           </div>
         </div>
         <div className="flex items-center gap-4">
@@ -569,27 +554,15 @@ export default function VeriGirisi() {
                     </select>
                   </div>
 
-                  {duzenlenenId ? (
-                    <div className="space-y-1.5">
-                      <label className="text-slate-500 text-[10px] font-black uppercase tracking-widest">Tarih</label>
-                      <input
-                        type="date"
-                        value={form.tarih}
-                        onChange={e => setForm(s => ({ ...s, tarih: e.target.value }))}
-                        className="w-full bg-[#071020]/60 border border-white/10 p-3.5 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm text-white [color-scheme:dark]"
-                      />
-                    </div>
-                  ) : (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <label className="text-slate-500 text-[10px] font-black uppercase tracking-widest">Tarih</label>
-                        <span className="text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">Otomatik</span>
-                      </div>
-                      <div className="w-full bg-[#071020]/60 border border-amber-500/20 p-3.5 rounded-2xl text-sm font-bold text-amber-300">
-                        {new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", year: "numeric" }).format(new Date())}
-                      </div>
-                    </div>
-                  )}
+                  <div className="space-y-1.5">
+                    <label className="text-slate-500 text-[10px] font-black uppercase tracking-widest">Tarih</label>
+                    <input
+                      type="date"
+                      value={form.tarih}
+                      onChange={e => setForm(s => ({ ...s, tarih: e.target.value }))}
+                      className="w-full bg-[#071020]/60 border border-white/10 p-3.5 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm text-white [color-scheme:dark]"
+                    />
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-3 gap-4">

@@ -69,7 +69,7 @@ export default function Islemler() {
   const { totalGelir, totalGider, olaylar } = useOutletContext();
   const [sayfa, setSayfa] = useState(1);
 
-  const sortedOlaylar = [...olaylar];
+  const sortedOlaylar = [...olaylar].sort((a, b) => (b.tarih || "").localeCompare(a.tarih || ""));
   const toplamSayfa = Math.max(1, Math.ceil(sortedOlaylar.length / SAYFA_BOYUTU));
   const sayfaOlaylar = sortedOlaylar.slice((sayfa - 1) * SAYFA_BOYUTU, sayfa * SAYFA_BOYUTU);
 
