@@ -54,6 +54,7 @@ export default function VeriGirisi() {
   const [duzenlenenId, setDuzenlenenId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [kaydetLoading, setKaydetLoading] = useState(false);
+  const [kaydetHata, setKaydetHata] = useState("");
 
   const openEkle = () => {
     setDuzenlenenId(null);
@@ -79,6 +80,7 @@ export default function VeriGirisi() {
   const handleKaydet = async () => {
     if (!form.baslik || !form.tutar || !form.tarih) return;
     setKaydetLoading(true);
+    setKaydetHata("");
     const payload = { ...form, tutar: parseFloat(form.tutar) };
     try {
       if (duzenlenenId) {
@@ -91,6 +93,12 @@ export default function VeriGirisi() {
       setDuzenlenenId(null);
     } catch (e) {
       console.error("Kaydetme hatası:", e);
+      const msg = e?.message || String(e);
+      setKaydetHata(
+        msg.includes("permission") || msg.includes("Permission")
+          ? "Kayıt reddedildi. Firebase Console → Rules → nakitOlaylari iznini kontrol edin."
+          : `Kayıt hatası: ${msg}`
+      );
     } finally {
       setKaydetLoading(false);
     }
@@ -599,6 +607,12 @@ export default function VeriGirisi() {
                     </select>
                   </div>
                 </div>
+
+                {kaydetHata && (
+                  <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">
+                    {kaydetHata}
+                  </p>
+                )}
 
                 <div className="flex gap-3 pt-2">
                   <motion.button
