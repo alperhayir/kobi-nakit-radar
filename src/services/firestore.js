@@ -34,7 +34,7 @@ export async function deleteNakitOlay(uid, olayId) {
 
 // ── Real-time Listener ──────────────────────────────────────────────
 export function subscribeToNakitOlaylari(uid, callback) {
-  const q = query(olaylarCol(uid), orderBy("createdAt", "desc"));
+  const q = query(olaylarCol(uid), orderBy("tarih", "asc"));
   return onSnapshot(q, (snapshot) => {
     const olaylar = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
     callback(olaylar);
