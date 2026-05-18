@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from "react";
 import { useOutletContext } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  PlusCircle, Pencil, Trash2, X, Upload, Search,
+  PlusCircle, Pencil, Trash2, X, Upload, Search, Download,
   ArrowUpRight, ArrowDownRight, Calendar,
   Building2, Banknote, ShoppingCart, CheckCircle2,
   ChevronLeft, ChevronRight
@@ -10,6 +10,8 @@ import {
 import {
   addNakitOlay, updateNakitOlay, deleteNakitOlay
 } from "../services/firestore";
+import { parseNakitCsv } from "../utils/csvImport";
+import { parseNakitExcelFile, isExcelImportFile } from "../utils/excelImport";
 
 const fmt = (n) =>
   new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 }).format(n);
@@ -29,10 +31,10 @@ const durumRenk = {
   "Beklenen": "bg-amber-500/15 text-amber-400 border-amber-500/20",
   "Gecikmiş": "bg-red-500/15 text-red-400 border-red-500/20",
 };
-const guvenRenk = {
-  "Yüksek": "text-emerald-400",
-  "Orta": "text-amber-400",
-  "Düşük": "text-red-400",
+
+const sablonUrl = (dosyaAdi) => {
+  const base = (import.meta.env.BASE_URL || "/").replace(/\/?$/, "/");
+  return `${base}${dosyaAdi.replace(/^\//, "")}`;
 };
 
 export default function VeriGirisi() {
@@ -138,8 +140,49 @@ export default function VeriGirisi() {
 
   // ── CSV ──
   const [csvDosya, setCsvDosya] = useState(null);
-  const [dragOver, setDragOver] = useState(false);
   const fileRef = useRef(null);
+  const [csvBusy, setCsvBusy] = useState(false);
+  const [csvFeedback, setCsvFeedback] = useState(null);
+
+  const handleCsvOnayla = async () => {
+    if (!csvDosya || !uid) return;
+    setCsvBusy(true);
+    setCsvFeedback(null);
+    try {
+      const { payloads, errors } = isExcelImportFile(csvDosya)
+        ? await parseNakitExcelFile(csvDosya)
+        : parseNakitCsv(await csvDosya.text());
+      if (!payloads.length) {
+        setCsvFeedback({
+          type: "error",
+          text:
+            errors.length > 0
+              ? errors.join(" ")
+              : "İçe aktarılacak geçerli satır bulunamadı. Başlık, tutar ve tarih sütunlarını kontrol edin.",
+        });
+        return;
+      }
+      for (const p of payloads) {
+        await addNakitOlay(uid, p);
+      }
+      const skipped = errors.length ? ` ${errors.length} satır atlandı.` : "";
+      setCsvFeedback({
+        type: "ok",
+        text: `${payloads.length} kayıt eklendi.${skipped}`,
+      });
+      if (errors.length) console.warn("İçe aktarma satır uyarıları:", errors);
+      setCsvDosya(null);
+      if (fileRef.current) fileRef.current.value = "";
+    } catch (e) {
+      console.error("Dosya içe aktarma:", e);
+      setCsvFeedback({
+        type: "error",
+        text: e?.message || String(e),
+      });
+    } finally {
+      setCsvBusy(false);
+    }
+  };
 
   // ── Hesaplanan değerler ──
   const totalGelir = useMemo(() => olaylar.filter(o => o.tip === "giris").reduce((s, o) => s + (o.tutar || 0), 0), [olaylar]);
@@ -282,9 +325,12 @@ export default function VeriGirisi() {
             <input
               ref={fileRef}
               type="file"
-              accept=".csv"
+              accept=".csv,.xlsx,.xls,.xlsm,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
               className="hidden"
-              onChange={e => setCsvDosya(e.target.files[0] || null)}
+              onChange={(e) => {
+                setCsvDosya(e.target.files[0] || null);
+                setCsvFeedback(null);
+              }}
             />
             <AnimatePresence>
               {csvDosya && (
@@ -297,13 +343,21 @@ export default function VeriGirisi() {
                   <span className="text-emerald-400 text-xs font-bold max-w-[120px] truncate">{csvDosya.name}</span>
                   <motion.button
                     whileTap={{ scale: 0.97 }}
-                    className="flex items-center gap-1.5 bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/30 text-emerald-400 font-black px-3 py-2.5 rounded-2xl text-xs transition-colors"
+                    type="button"
+                    disabled={csvBusy || !uid}
+                    onClick={handleCsvOnayla}
+                    className="flex items-center gap-1.5 bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/30 text-emerald-400 font-black px-3 py-2.5 rounded-2xl text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                   >
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Onayla
+                    <CheckCircle2 className="w-3.5 h-3.5" /> {csvBusy ? "…" : "Onayla"}
                   </motion.button>
                   <motion.button
                     whileTap={{ scale: 0.97 }}
-                    onClick={() => setCsvDosya(null)}
+                    type="button"
+                    onClick={() => {
+                      setCsvDosya(null);
+                      setCsvFeedback(null);
+                      if (fileRef.current) fileRef.current.value = "";
+                    }}
                     className="text-slate-500 hover:text-red-400 transition-colors p-2"
                   >
                     <X className="w-4 h-4" />
@@ -311,13 +365,21 @@ export default function VeriGirisi() {
                 </motion.div>
               )}
             </AnimatePresence>
+            <a
+              href={sablonUrl("Nakit_Akis_Yukleme_CSV.xlsx")}
+              download="Nakit_Akis_Yukleme_CSV.xlsx"
+              className="flex items-center gap-2 bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 font-black px-4 py-2.5 rounded-2xl text-sm transition-colors"
+            >
+              <Download className="w-4 h-4 shrink-0" /> Örnek şablon
+            </a>
             <motion.button
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.97 }}
+              type="button"
               onClick={() => fileRef.current?.click()}
               className="flex items-center gap-2 bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 font-black px-4 py-2.5 rounded-2xl text-sm transition-colors"
             >
-              <Upload className="w-4 h-4" /> CSV Yükle
+              <Upload className="w-4 h-4" /> CSV / Excel
             </motion.button>
             <motion.button
               whileHover={{ scale: 1.02, boxShadow: "0 0 28px rgba(245,158,11,0.22)" }}
@@ -330,13 +392,25 @@ export default function VeriGirisi() {
           </div>
         </div>
 
+        {csvFeedback && (
+          <p
+            className={
+              csvFeedback.type === "ok"
+                ? "text-xs font-bold px-3 py-2 rounded-xl border text-emerald-400 bg-emerald-500/10 border-emerald-500/20"
+                : "text-xs font-bold px-3 py-2 rounded-xl border text-red-400 bg-red-500/10 border-red-500/20"
+            }
+          >
+            {csvFeedback.text}
+          </p>
+        )}
+
         {filtrelenmis.length > 0 ? (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[800px]">
+            <table className="w-full min-w-[720px]">
               <thead>
                 <tr className="border-b border-white/8">
-                  {["Başlık", "Tutar", "Tip", "Kategori", "Tarih", "Durum", "Tekrarlama", "Güven", ""].map(h => (
-                    <th key={h} className="text-left text-slate-500 text-[10px] font-black uppercase tracking-widest py-3 px-3">{h}</th>
+                  {["Başlık", "Tutar", "Tip", "Kategori", "Tarih", "Durum", "Tekrarlama", ""].map(h => (
+                    <th key={h || "actions"} className="text-left text-slate-500 text-[10px] font-black uppercase tracking-widest py-3 px-3">{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -367,9 +441,6 @@ export default function VeriGirisi() {
                       </span>
                     </td>
                     <td className="py-3 px-3 text-xs text-slate-400 font-bold">{o.tekrarlama}</td>
-                    <td className="py-3 px-3">
-                      <span className={`text-[10px] font-black ${guvenRenk[o.guven] || ""}`}>{o.guven}</span>
-                    </td>
                     <td className="py-3 px-3">
                       <div className="flex gap-2">
                         <motion.button whileTap={{ scale: 0.88 }} onClick={() => openDuzenle(o)} className="text-slate-600 hover:text-amber-400 transition-colors">
