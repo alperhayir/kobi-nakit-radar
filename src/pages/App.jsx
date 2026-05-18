@@ -9,7 +9,7 @@ import {
   signOut,
 } from "firebase/auth";
 import { motion, AnimatePresence } from "framer-motion";
-import { Mail, Lock, Eye, EyeOff, ChevronRight, ArrowLeft, TrendingUp, RotateCcw, BarChart2, Sparkles, ShieldCheck, PieChart, Activity } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, ChevronRight, ArrowLeft, TrendingUp, RotateCcw, BarChart2, Sparkles, ShieldCheck, PieChart, Activity, CheckCircle2 } from "lucide-react";
 import { Routes, Route, useNavigate } from "react-router-dom";
 import Dashboard, { OzetSayfasi } from "./Dashboard";
 import AnaSayfa from "./AnaSayfa";
@@ -214,12 +214,30 @@ function App() {
   const [authReady, setAuthReady] = useState(false);
   const [showTransition, setShowTransition] = useState(false);
   const isOtpFlow = useRef(false);
+  const [isForgotPassword, setIsForgotPassword] = useState(false);
+  const [resetStep, setResetStep] = useState(1); // 1=email, 2=otp+şifre, 3=başarı
+  const [resetOtp, setResetOtp] = useState("");
+  const [resetNewPassword, setResetNewPassword] = useState("");
+  const [resetNewPasswordConfirm, setResetNewPasswordConfirm] = useState("");
   const navigate = useNavigate();
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (u) => {
       if (!isOtpFlow.current) {
         setUser(u ?? null);
+        if (!u) {
+          setStep(1);
+          setIsForgotPassword(false);
+          setResetStep(1);
+          setResetOtp("");
+          setResetNewPassword("");
+          setResetNewPasswordConfirm("");
+          setEmail("");
+          setPassword("");
+          setPasswordConfirm("");
+          setError("");
+          isOtpFlow.current = false;
+        }
       }
       setAuthReady(true);
     });
@@ -356,6 +374,45 @@ function App() {
     setPendingUser(null);
   };
 
+  const handlePasswordReset = async () => {
+    if (!email) { triggerError("E-posta adresinizi girin."); return; }
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/otp/send-reset`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { triggerError(data.error || "Kod gönderilemedi."); return; }
+      setResetStep(2);
+    } catch {
+      triggerError("Şifre sıfırlama başarısız. Tekrar deneyin.");
+    } finally { setLoading(false); }
+  };
+
+  const handleResetSubmit = async () => {
+    if (!resetOtp || resetOtp.length < 6) { triggerError("6 haneli kodu girin."); return; }
+    if (!resetNewPassword || !resetNewPasswordConfirm) { triggerError("Şifre alanlarını doldurun."); return; }
+    if (resetNewPassword !== resetNewPasswordConfirm) { triggerError("Şifreler uyuşmuyor."); return; }
+    if (resetNewPassword.length < 6) { triggerError("Şifre en az 6 karakter olmalıdır."); return; }
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/otp/reset-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, code: resetOtp, newPassword: resetNewPassword }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { triggerError(data.error || "Bir hata oluştu."); return; }
+      setResetStep(3);
+    } catch {
+      triggerError("Şifre güncellenemedi. Tekrar deneyin.");
+    } finally { setLoading(false); }
+  };
+
   const isAuthScreen = !user && !showTransition;
 
   return (
@@ -423,7 +480,7 @@ function App() {
             <div className="absolute top-0 left-1/2 -translate-x-1/2 w-48 h-px bg-gradient-to-r from-transparent via-amber-500/30 to-transparent" />
 
             <AnimatePresence mode="wait">
-              {step === 1 ? (
+              {step === 1 && !isForgotPassword ? (
 
                 /* ── FORM ── */
                 <motion.div
@@ -474,6 +531,15 @@ function App() {
                         {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
                     </div>
+                    {!isRegister && (
+                      <div className="flex justify-end -mt-1">
+                        <button type="button"
+                          onClick={() => { setIsForgotPassword(true); setError(""); setResetSent(false); }}
+                          className="text-slate-500 hover:text-amber-400 text-[10px] font-bold uppercase tracking-widest transition-colors">
+                          Şifremi unuttum?
+                        </button>
+                      </div>
+                    )}
                     {isRegister && (
                       <div className="relative">
                         <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-slate-500" />
@@ -552,6 +618,134 @@ function App() {
                       {isRegister ? "GİRİŞ YAP" : "HEMEN KAYDOL"}
                     </motion.button>
                   </motion.p>
+                </motion.div>
+
+              ) : step === 1 ? (
+
+                /* ── ŞİFRE SIFIRLAMA ── */
+                <motion.div
+                  key="forgot-password"
+                  variants={stagger}
+                  initial="hidden"
+                  animate="visible"
+                  exit={{ opacity: 0, x: 40, transition: { duration: 0.18 } }}
+                  className="space-y-5"
+                >
+                  <motion.button variants={fadeUp} whileTap={{ scale: 0.88 }}
+                    onClick={() => { setIsForgotPassword(false); setResetStep(1); setResetOtp(""); setResetNewPassword(""); setResetNewPasswordConfirm(""); setError(""); }}
+                    className="flex items-center gap-1.5 text-slate-500 hover:text-amber-400 transition-colors text-[10px] font-bold uppercase tracking-widest">
+                    <ArrowLeft className="w-3.5 h-3.5" /> Geri dön
+                  </motion.button>
+
+                  <motion.div variants={fadeUp} className="text-center space-y-2 pb-1">
+                    <div className="w-14 h-14 mx-auto rounded-full bg-amber-500/10 border border-amber-500/25 flex items-center justify-center">
+                      <Lock className="w-6 h-6 text-amber-400" />
+                    </div>
+                    <h2 className="text-xl font-black tracking-tighter">ŞİFRE SIFIRLAMA</h2>
+                    <p className="text-slate-500 text-xs">
+                      {resetStep === 1 ? "E-posta adresinize doğrulama kodu göndereceğiz." : resetStep === 2 ? "Kodu girin ve yeni şifrenizi belirleyin." : ""}
+                    </p>
+                  </motion.div>
+
+                  {resetStep === 1 ? (
+                    <>
+                      <motion.div variants={fadeUp} className="relative">
+                        <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                        <input
+                          type="email" placeholder="E-posta adresi" value={email}
+                          onChange={e => setEmail(e.target.value)}
+                          onKeyDown={e => e.key === "Enter" && handlePasswordReset()}
+                          className="w-full bg-[#071020]/80 border border-[#1E3A5F] p-4 pl-11 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm placeholder:text-slate-600"
+                        />
+                      </motion.div>
+                      <AnimatePresence>
+                        {error && (
+                          <motion.p key={errorKey} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                            className="text-red-400 text-[10px] font-bold text-center uppercase tracking-widest bg-red-500/8 border border-red-500/20 py-2 px-4 rounded-xl">{error}</motion.p>
+                        )}
+                      </AnimatePresence>
+                      <motion.button variants={fadeUp}
+                        whileHover={{ scale: 1.02, boxShadow: "0 0 28px rgba(245,158,11,0.25)" }}
+                        whileTap={{ scale: 0.97 }}
+                        onClick={handlePasswordReset}
+                        disabled={loading}
+                        className="w-full bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-[#0A1628] p-4 rounded-2xl font-black flex items-center justify-center gap-2 transition-colors text-sm"
+                      >
+                        {loading ? (
+                          <div className="flex gap-1.5 justify-center">
+                            {[0, 1, 2].map(i => <motion.div key={i} className="w-2 h-2 bg-[#0A1628] rounded-full" animate={{ y: [0, -8, 0] }} transition={{ duration: 0.55, repeat: Infinity, delay: i * 0.13 }} />)}
+                          </div>
+                        ) : (
+                          <span className="flex items-center gap-2"><Mail className="w-4 h-4" /> KOD GÖNDER</span>
+                        )}
+                      </motion.button>
+                    </>
+                  ) : resetStep === 2 ? (
+                    <div className="space-y-3">
+                      <p className="text-slate-500 text-[11px] text-center"><span className="text-amber-400 font-bold">{email}</span> adresine 6 haneli kod gönderildi.</p>
+                      <motion.input
+                        variants={fadeUp}
+                        type="text" inputMode="numeric" maxLength={6} placeholder="000000"
+                        value={resetOtp}
+                        onChange={e => setResetOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                        className="w-full bg-[#071020]/80 border border-[#1E3A5F] p-4 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-2xl font-mono tracking-[0.4em] text-center text-amber-400 placeholder:text-slate-700"
+                      />
+                      <motion.input
+                        variants={fadeUp}
+                        type="password" placeholder="Yeni şifre"
+                        value={resetNewPassword}
+                        onChange={e => setResetNewPassword(e.target.value)}
+                        className="w-full bg-[#071020]/80 border border-[#1E3A5F] p-4 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm placeholder:text-slate-600"
+                      />
+                      <motion.input
+                        variants={fadeUp}
+                        type="password" placeholder="Yeni şifre tekrar"
+                        value={resetNewPasswordConfirm}
+                        onChange={e => setResetNewPasswordConfirm(e.target.value)}
+                        className="w-full bg-[#071020]/80 border border-[#1E3A5F] p-4 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm placeholder:text-slate-600"
+                      />
+                      <AnimatePresence>
+                        {error && (
+                          <motion.p key={errorKey} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                            className="text-red-400 text-[10px] font-bold text-center uppercase tracking-widest bg-red-500/8 border border-red-500/20 py-2 px-4 rounded-xl">{error}</motion.p>
+                        )}
+                      </AnimatePresence>
+                      <motion.button
+                        variants={fadeUp}
+                        whileHover={{ scale: 1.02, boxShadow: "0 0 28px rgba(245,158,11,0.25)" }}
+                        whileTap={{ scale: 0.97 }}
+                        onClick={handleResetSubmit}
+                        disabled={loading}
+                        className="w-full bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-[#0A1628] p-4 rounded-2xl font-black flex items-center justify-center gap-2 transition-colors text-sm"
+                      >
+                        {loading ? (
+                          <div className="flex gap-1.5 justify-center">
+                            {[0, 1, 2].map(i => <motion.div key={i} className="w-2 h-2 bg-[#0A1628] rounded-full" animate={{ y: [0, -8, 0] }} transition={{ duration: 0.55, repeat: Infinity, delay: i * 0.13 }} />)}
+                          </div>
+                        ) : (
+                          <span className="flex items-center gap-2"><Lock className="w-4 h-4" /> ŞİFREYİ GÜNCELLE</span>
+                        )}
+                      </motion.button>
+                      <button onClick={() => { setResetStep(1); setResetOtp(""); setError(""); }}
+                        className="w-full text-slate-600 hover:text-slate-400 text-[10px] font-bold uppercase tracking-widest transition-colors">
+                        Kodu Tekrar Gönder
+                      </button>
+                    </div>
+                  ) : (
+                    <motion.div initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} className="text-center space-y-4 py-4">
+                      <div className="w-14 h-14 mx-auto rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
+                        <CheckCircle2 className="w-7 h-7 text-emerald-400" />
+                      </div>
+                      <div>
+                        <p className="font-black text-white">Şifreniz Güncellendi!</p>
+                        <p className="text-slate-500 text-xs mt-1">Yeni şifrenizle giriş yapabilirsiniz.</p>
+                      </div>
+                      <button onClick={() => { setIsForgotPassword(false); setResetStep(1); setResetOtp(""); setResetNewPassword(""); setResetNewPasswordConfirm(""); }}
+                        className="text-amber-400 hover:text-amber-300 text-[10px] font-bold uppercase tracking-widest transition-colors">
+                        Giriş sayfasına dön
+                      </button>
+                    </motion.div>
+                  )}
                 </motion.div>
 
               ) : (
