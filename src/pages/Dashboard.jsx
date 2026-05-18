@@ -9,14 +9,17 @@ import {
   CheckCircle2, ArrowUpRight, ArrowDownRight,
   LayoutDashboard, BarChart2, Receipt, PlusCircle,
   User, Save, X, LogOut, PieChart, HelpCircle, Home, Lock,
+  Shield, Target, Zap, Compass, Gauge, Rocket, Crosshair, Flame,
 } from "lucide-react";
 import BackgroundAnimation from "./BackgroundAnimation";
 import YardimPaneli from "./YardimPaneli";
 import FloatingFinansAsistani from "./FloatingFinansAsistani";
 import logoSvg from "../assets/logo.svg";
 import { subscribeToNakitOlaylari, getIsletmeBilgileri, saveIsletmeBilgileri, ensureUserProfile } from "../services/firestore";
-import { getNakitInsight, isGeminiConfigured } from "../services/gemini";
+import { getNakitInsight, getGenelDurumAnaliz, isGeminiConfigured } from "../services/gemini";
 import { hesaplaYerelIpucu } from "../services/yerelIpucu";
+import { hesaplaYerelGenelDurum } from "../services/yerelGenelDurumAnaliz";
+import { hesaplaProjeksiyon, hesaplaFinansBaglami } from "../services/nakitTahmin";
 
 const fmt = (n) =>
   new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 }).format(n);
@@ -474,6 +477,400 @@ const TABS = [
   { id: "giris",    label: "Veri Girişi",   icon: PlusCircle,      path: "/veri-girisi"  },
 ];
 
+// ── Genel Durum AI Analizi (Holistik / SWOT / Yol Haritası) ────────
+// Tema: indigo → violet → cyan gradient. AnaSayfa'dakinden tamamen farklı.
+
+function SaglikSkoruGauge({ skor = 0, seviye = "uyari" }) {
+  const renk =
+    seviye === "iyi" ? "#22d3ee" : seviye === "kritik" ? "#f43f5e" : "#a78bfa";
+  const R = 64;
+  const C = 2 * Math.PI * R;
+  const dash = (skor / 100) * C;
+  return (
+    <div className="relative w-40 h-40 shrink-0">
+      <svg viewBox="0 0 160 160" className="w-full h-full -rotate-90">
+        <circle cx="80" cy="80" r={R} stroke="rgba(255,255,255,0.06)" strokeWidth="12" fill="none" />
+        <motion.circle
+          cx="80"
+          cy="80"
+          r={R}
+          stroke={renk}
+          strokeWidth="12"
+          strokeLinecap="round"
+          fill="none"
+          initial={{ strokeDasharray: `0 ${C}` }}
+          animate={{ strokeDasharray: `${dash} ${C}` }}
+          transition={{ duration: 1.1, ease: "easeOut" }}
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <motion.span
+          className="text-4xl font-black tracking-tighter"
+          style={{ color: renk }}
+          initial={{ opacity: 0, scale: 0.7 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ delay: 0.4 }}
+        >
+          {skor}
+        </motion.span>
+        <span className="text-[9px] font-black uppercase tracking-widest text-slate-500">/ 100</span>
+      </div>
+    </div>
+  );
+}
+
+function GZFTKarti({ baslik, ikon: Icon, renk, items = [] }) {
+  return (
+    <div className={`rounded-2xl border ${renk.border} ${renk.bg} p-4 space-y-3 backdrop-blur-sm`}>
+      <div className="flex items-center gap-2">
+        <div className={`p-1.5 rounded-lg ${renk.iconBg}`}>
+          <Icon className={`w-3.5 h-3.5 ${renk.iconText}`} />
+        </div>
+        <p className={`text-[10px] font-black uppercase tracking-widest ${renk.iconText}`}>{baslik}</p>
+      </div>
+      <ul className="space-y-1.5">
+        {(items || []).slice(0, 5).map((s, i) => (
+          <li key={i} className="flex gap-2 text-[11.5px] leading-relaxed text-slate-300">
+            <span className={`mt-1 w-1 h-1 rounded-full shrink-0 ${renk.dot}`} />
+            <span>{s}</span>
+          </li>
+        ))}
+        {(!items || items.length === 0) && (
+          <li className="text-[11px] text-slate-500 italic">—</li>
+        )}
+      </ul>
+    </div>
+  );
+}
+
+function YolHaritasiSutun({ etiket, ufuk, items = [], renk }) {
+  return (
+    <div className="rounded-2xl border border-white/8 bg-gradient-to-b from-white/[0.02] to-transparent p-4 space-y-3">
+      <div>
+        <p className={`text-[10px] font-black uppercase tracking-widest ${renk}`}>{etiket}</p>
+        <p className="text-[9px] text-slate-500 mt-0.5">{ufuk}</p>
+      </div>
+      <ul className="space-y-2">
+        {(items || []).slice(0, 4).map((s, i) => (
+          <li key={i} className="flex gap-2 text-[11.5px] leading-relaxed text-slate-300">
+            <span className={`mt-0.5 w-3.5 h-3.5 rounded-full flex items-center justify-center text-[8px] font-black bg-white/5 ${renk} shrink-0`}>
+              {i + 1}
+            </span>
+            <span>{s}</span>
+          </li>
+        ))}
+        {(!items || items.length === 0) && (
+          <li className="text-[11px] text-slate-500 italic">—</li>
+        )}
+      </ul>
+    </div>
+  );
+}
+
+function GenelDurumAnaliz({ olaylar = [], isletme = {} }) {
+  const [loading, setLoading] = React.useState(false);
+  const [aiAktif, setAiAktif] = React.useState(false);
+  const [veri, setVeri] = React.useState(null);
+  const [hata, setHata] = React.useState("");
+
+  const finansBaglami = React.useMemo(
+    () => hesaplaFinansBaglami({ olaylar, isletme }),
+    [olaylar, isletme]
+  );
+  const projeksiyon = React.useMemo(
+    () => hesaplaProjeksiyon(olaylar, isletme?.mevcutKasa || 0, isletme?.gunlukSatis || 0),
+    [olaylar, isletme]
+  );
+
+  const yerelGoster = React.useCallback(() => {
+    const r = hesaplaYerelGenelDurum({ olaylar, finansBaglami, projeksiyon });
+    setVeri(r);
+    setAiAktif(false);
+  }, [olaylar, finansBaglami, projeksiyon]);
+
+  const yukle = async () => {
+    setLoading(true);
+    setHata("");
+    if (!isGeminiConfigured()) {
+      yerelGoster();
+      setLoading(false);
+      return;
+    }
+    try {
+      const r = await getGenelDurumAnaliz({
+        finansBaglami,
+        projeksiyonOzet: projeksiyon?.ozet,
+      });
+      setVeri(r);
+      setAiAktif(true);
+    } catch (e) {
+      console.warn("Genel durum analizi başarısız:", e?.message || e);
+      setHata(
+        e?.message?.includes("limit") || e?.code === "HTTP_429"
+          ? "API limiti aşıldı; yerel motorla devam edildi."
+          : ""
+      );
+      yerelGoster();
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  React.useEffect(() => {
+    if (!veri) yerelGoster();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  React.useEffect(() => {
+    yerelGoster();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [olaylar, isletme]);
+
+  const seviye = veri?.saglikSeviyesi || "uyari";
+  const seviyeRenk =
+    seviye === "iyi"
+      ? "from-cyan-400 to-emerald-400"
+      : seviye === "kritik"
+      ? "from-rose-400 to-orange-400"
+      : "from-violet-400 to-fuchsia-400";
+
+  const seviyeRozet =
+    seviye === "iyi"
+      ? { label: "SAĞLIKLI", bg: "bg-cyan-500/15 border-cyan-400/30 text-cyan-300" }
+      : seviye === "kritik"
+      ? { label: "KRİTİK", bg: "bg-rose-500/15 border-rose-400/30 text-rose-300" }
+      : { label: "DİKKAT", bg: "bg-violet-500/15 border-violet-400/30 text-violet-300" };
+
+  return (
+    <motion.div variants={item} initial="hidden" animate="visible" className="space-y-3">
+      <div className="flex items-center justify-between px-1">
+        <div className="flex items-center gap-2">
+          <Compass className="w-3.5 h-3.5 text-violet-400" />
+          <p className="text-slate-500 text-[10px] font-black uppercase tracking-widest">
+            AI Genel Durum Raporu
+          </p>
+          {aiAktif && (
+            <span className="text-[9px] font-black text-cyan-300 bg-cyan-500/10 border border-cyan-400/30 px-1.5 py-0.5 rounded-full uppercase tracking-widest">
+              Gemini
+            </span>
+          )}
+        </div>
+        <motion.button
+          whileTap={{ scale: 0.94 }}
+          onClick={yukle}
+          disabled={loading}
+          className="flex items-center gap-1.5 bg-gradient-to-r from-violet-500/20 via-indigo-500/20 to-cyan-500/20 hover:from-violet-500/30 hover:to-cyan-500/30 border border-violet-400/30 text-violet-200 font-black px-3 py-1.5 rounded-xl text-[10px] uppercase tracking-widest transition-all disabled:opacity-40"
+        >
+          <motion.div animate={loading ? { rotate: 360 } : { rotate: 0 }} transition={loading ? { duration: 1, repeat: Infinity, ease: "linear" } : {}}>
+            <RefreshCw className="w-3 h-3" />
+          </motion.div>
+          {loading ? "Tarayıcı çalışıyor" : "Yeniden Tara"}
+        </motion.button>
+      </div>
+
+      <div className="relative rounded-3xl overflow-hidden border border-violet-400/15 bg-gradient-to-br from-[#0e1230]/90 via-[#10142e]/80 to-[#0a1828]/90">
+        {/* Dekoratif arka plan ışıkları */}
+        <div className="pointer-events-none absolute -top-32 -left-24 w-72 h-72 bg-violet-500/20 rounded-full blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-32 -right-24 w-72 h-72 bg-cyan-500/20 rounded-full blur-3xl" />
+
+        {hata && (
+          <div className="relative text-[10px] text-amber-300 bg-amber-500/10 border-b border-amber-500/20 px-5 py-2">
+            {hata}
+          </div>
+        )}
+
+        <AnimatePresence mode="wait">
+          {loading && !veri ? (
+            <motion.div key="loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="relative p-8 space-y-3">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <motion.div
+                  key={i}
+                  className="h-2 bg-violet-500/20 rounded-full"
+                  style={{ width: `${[85, 70, 90, 60, 75][i]}%` }}
+                  animate={{ opacity: [0.3, 0.7, 0.3] }}
+                  transition={{ duration: 1, repeat: Infinity, delay: i * 0.12 }}
+                />
+              ))}
+            </motion.div>
+          ) : veri ? (
+            <motion.div
+              key={`gd-${veri.saglikSkoru}-${veri.baslik}`}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              className="relative p-5 sm:p-6 space-y-6"
+            >
+              {/* HERO: gauge + başlık + özet */}
+              <div className="flex flex-col md:flex-row md:items-center gap-5">
+                <SaglikSkoruGauge skor={veri.saglikSkoru || 0} seviye={seviye} />
+                <div className="flex-1 min-w-0 space-y-2">
+                  <div className="flex items-start justify-between gap-3 flex-wrap">
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-black uppercase tracking-widest text-violet-300/80">
+                        Sağlık Skoru
+                      </p>
+                      <h3 className={`text-xl sm:text-2xl font-black tracking-tight bg-gradient-to-r ${seviyeRenk} bg-clip-text text-transparent leading-tight`}>
+                        {veri.baslik}
+                      </h3>
+                    </div>
+                    <span className={`shrink-0 text-[10px] font-black px-2.5 py-1 rounded-full border ${seviyeRozet.bg} uppercase tracking-widest`}>
+                      {seviyeRozet.label}
+                    </span>
+                  </div>
+                  {veri.genelOzet && (
+                    <p className="text-slate-300 text-sm leading-relaxed">{veri.genelOzet}</p>
+                  )}
+                </div>
+              </div>
+
+              {/* KPI cümleleri */}
+              {veri.kpi && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                  {[
+                    { etiket: "Likidite", icon: Gauge, val: veri.kpi.likidite, renk: "text-cyan-300" },
+                    { etiket: "Karlılık", icon: TrendingUp, val: veri.kpi.karlilik, renk: "text-emerald-300" },
+                    { etiket: "Tahsilat Hızı", icon: Zap, val: veri.kpi.tahsilatHizi, renk: "text-amber-300" },
+                    { etiket: "Gider Esnekliği", icon: Activity, val: veri.kpi.giderEsneklik, renk: "text-fuchsia-300" },
+                  ].filter((k) => k.val).map((k) => {
+                    const Icon = k.icon;
+                    return (
+                      <div key={k.etiket} className="rounded-2xl border border-white/8 bg-white/[0.02] p-3 space-y-1.5">
+                        <div className="flex items-center gap-1.5">
+                          <Icon className={`w-3 h-3 ${k.renk}`} />
+                          <span className="text-[9px] font-black uppercase tracking-widest text-slate-500">
+                            {k.etiket}
+                          </span>
+                        </div>
+                        <p className="text-[11.5px] text-slate-300 leading-snug">{k.val}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* GZFT 2x2 */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <GZFTKarti
+                  baslik="Güçlü Yönler"
+                  ikon={Shield}
+                  renk={{
+                    bg: "bg-emerald-500/[0.06]",
+                    border: "border-emerald-400/20",
+                    iconBg: "bg-emerald-500/15",
+                    iconText: "text-emerald-300",
+                    dot: "bg-emerald-400",
+                  }}
+                  items={veri.guclu}
+                />
+                <GZFTKarti
+                  baslik="Zayıf Yönler"
+                  ikon={AlertTriangle}
+                  renk={{
+                    bg: "bg-rose-500/[0.06]",
+                    border: "border-rose-400/20",
+                    iconBg: "bg-rose-500/15",
+                    iconText: "text-rose-300",
+                    dot: "bg-rose-400",
+                  }}
+                  items={veri.zayif}
+                />
+                <GZFTKarti
+                  baslik="Fırsatlar"
+                  ikon={Rocket}
+                  renk={{
+                    bg: "bg-cyan-500/[0.06]",
+                    border: "border-cyan-400/20",
+                    iconBg: "bg-cyan-500/15",
+                    iconText: "text-cyan-300",
+                    dot: "bg-cyan-400",
+                  }}
+                  items={veri.firsat}
+                />
+                <GZFTKarti
+                  baslik="Tehditler"
+                  ikon={Flame}
+                  renk={{
+                    bg: "bg-amber-500/[0.06]",
+                    border: "border-amber-400/20",
+                    iconBg: "bg-amber-500/15",
+                    iconText: "text-amber-300",
+                    dot: "bg-amber-400",
+                  }}
+                  items={veri.tehdit}
+                />
+              </div>
+
+              {/* Stratejik Aksiyonlar */}
+              {Array.isArray(veri.stratejik) && veri.stratejik.length > 0 && (
+                <div className="space-y-2.5">
+                  <div className="flex items-center gap-2 px-1">
+                    <Crosshair className="w-3.5 h-3.5 text-violet-300" />
+                    <p className="text-[10px] font-black uppercase tracking-widest text-violet-300/90">
+                      Stratejik Aksiyonlar
+                    </p>
+                  </div>
+                  <div className="space-y-2">
+                    {veri.stratejik.map((s, i) => (
+                      <motion.div
+                        key={i}
+                        initial={{ opacity: 0, x: -10 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: 0.05 * i }}
+                        className="rounded-2xl border border-white/8 bg-gradient-to-r from-violet-500/[0.05] via-transparent to-cyan-500/[0.05] p-3.5 flex flex-col sm:flex-row gap-3"
+                      >
+                        <span className="shrink-0 inline-flex items-center justify-center text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full bg-gradient-to-r from-violet-500/25 to-cyan-500/25 border border-violet-400/30 text-violet-100 self-start">
+                          {s.alan || "Aksiyon"}
+                        </span>
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <p className="text-[12.5px] text-slate-200 leading-snug">
+                            <Target className="w-3 h-3 inline mr-1 -mt-0.5 text-violet-300" />
+                            {s.aksiyon}
+                          </p>
+                          {s.etki && (
+                            <p className="text-[11px] text-slate-400 leading-snug italic">
+                              → {s.etki}
+                            </p>
+                          )}
+                        </div>
+                      </motion.div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Yol Haritası 30/60/90 */}
+              {veri.yolHaritasi && (
+                <div className="space-y-2.5">
+                  <div className="flex items-center gap-2 px-1">
+                    <Compass className="w-3.5 h-3.5 text-cyan-300" />
+                    <p className="text-[10px] font-black uppercase tracking-widest text-cyan-300/90">
+                      30 / 60 / 90 Gün Yol Haritası
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <YolHaritasiSutun etiket="İlk 30 Gün" ufuk="Hızlı kazanımlar" items={veri.yolHaritasi.k30} renk="text-emerald-300" />
+                    <YolHaritasiSutun etiket="31 - 60 Gün" ufuk="Yapısal düzenlemeler" items={veri.yolHaritasi.k60} renk="text-violet-300" />
+                    <YolHaritasiSutun etiket="61 - 90 Gün" ufuk="Büyüme & dayanıklılık" items={veri.yolHaritasi.k90} renk="text-cyan-300" />
+                  </div>
+                </div>
+              )}
+
+              {veri.kapanis && (
+                <div className="pt-3 border-t border-white/8">
+                  <p className="text-[12px] text-slate-300 italic flex items-start gap-2">
+                    <Sparkles className="w-3.5 h-3.5 mt-0.5 text-violet-300 shrink-0" />
+                    <span>{veri.kapanis}</span>
+                  </p>
+                </div>
+              )}
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </div>
+    </motion.div>
+  );
+}
+
 // ── Özet Sayfası ───────────────────────────────────────────────────
 export function OzetSayfasi() {
   const { totalGelir, totalGider, netBakiye, riskScore, olaylar, isletme } = React.useContext(DashboardContext);
@@ -504,6 +901,8 @@ export function OzetSayfasi() {
           isletme={isletme}
         />
       </motion.div>
+
+      <GenelDurumAnaliz olaylar={olaylar} isletme={isletme} />
     </motion.div>
   );
 }

@@ -57,3 +57,13 @@ export async function getTahsilatMesaji({ musteri, tutar, gecikmeGun, ton = "pro
 export async function parseMetindenOlay(metin) {
   return apiPost("/api/gemini/parse-metin", { metin });
 }
+
+// ── 6) Dönemsel Analiz (günlük / haftalık / aylık) ───────────────────
+export async function getDonemselAnaliz({ donem, finansBaglami, projeksiyonOzet }) {
+  return apiPost("/api/gemini/donemsel-analiz", { donem, finansBaglami, projeksiyonOzet });
+}
+
+// ── 7) Genel Durum Analizi (holistik / SWOT / yol haritası) ─────────
+export async function getGenelDurumAnaliz({ finansBaglami, projeksiyonOzet }) {
+  return apiPost("/api/gemini/genel-durum", { finansBaglami, projeksiyonOzet });
+}

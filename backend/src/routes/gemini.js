@@ -7,6 +7,8 @@ import {
   buildSenaryoPrompt,
   buildTahsilatPrompt,
   buildDogalDilOlayPrompt,
+  buildDonemselAnalizPrompt,
+  buildGenelDurumAnalizPrompt,
 } from '../prompts/index.js';
 
 const router = Router();
@@ -191,6 +193,146 @@ router.post('/parse-metin', async (req, res) => {
     });
   } catch (e) {
     console.error('[/gemini/parse-metin]', e.message);
+    return res.status(500).json({ error: e.message });
+  }
+});
+
+// ── 6) Dönemsel Analiz (günlük / haftalık / aylık) ──────────────────
+router.post('/donemsel-analiz', async (req, res) => {
+  try {
+    const { donem = 'aylik', finansBaglami, projeksiyonOzet } = req.body || {};
+    if (!finansBaglami) {
+      return res.status(400).json({ error: 'finansBaglami alanı gereklidir.' });
+    }
+    const VALID_DONEM = new Set(['gunluk', 'haftalik', 'aylik']);
+    const safeDonem = VALID_DONEM.has(donem) ? donem : 'aylik';
+
+    const finansBaglamiJson = typeof finansBaglami === 'string'
+      ? finansBaglami
+      : JSON.stringify(finansBaglami, null, 2);
+    const projeksiyonJson = projeksiyonOzet == null
+      ? '{}'
+      : typeof projeksiyonOzet === 'string'
+        ? projeksiyonOzet
+        : JSON.stringify(projeksiyonOzet, null, 2);
+
+    const prompt = buildDonemselAnalizPrompt({
+      donem: safeDonem,
+      finansBaglamiJson,
+      projeksiyonJson,
+    });
+
+    const text = await callGemini(prompt, {
+      opKey: `donemselAnaliz:${safeDonem}`,
+      temperature: 0.4,
+      timeoutMs: 35000,
+    });
+
+    const json = safeParseJson(text);
+    if (!json) return res.status(502).json({ error: 'AI yanıtı işlenemedi.' });
+
+    const VALID_SEVIYE = new Set(['iyi', 'uyari', 'kritik']);
+
+    const arr = (v, max = 8) =>
+      Array.isArray(v) ? v.slice(0, max).map((x) => String(x || '').slice(0, 240)).filter(Boolean) : [];
+
+    const sa = (json.sistemAnalizi && typeof json.sistemAnalizi === 'object') ? json.sistemAnalizi : {};
+    const kritik = arr(sa.kritikKategoriler, 5);
+
+    return res.json({
+      donem: safeDonem,
+      baslik: String(json.baslik || 'Dönemsel Analiz').slice(0, 80),
+      seviye: VALID_SEVIYE.has(json.seviye) ? json.seviye : 'uyari',
+      ozet: String(json.ozet || '').slice(0, 480),
+      bulgular: arr(json.bulgular, 8),
+      oneriler: arr(json.oneriler, 6),
+      sistemAnalizi: {
+        donem: String(sa.donem || '').slice(0, 60),
+        toplamGelir: String(sa.toplamGelir || '').slice(0, 32),
+        toplamGider: String(sa.toplamGider || '').slice(0, 32),
+        netNakit: String(sa.netNakit || '').slice(0, 32),
+        riskSkoru: Number.isFinite(Number(sa.riskSkoru)) ? Number(sa.riskSkoru) : null,
+        riskSeviyesi: String(sa.riskSeviyesi || '').slice(0, 16),
+        kritikKategoriler: kritik,
+      },
+      sonrakiSoru: String(json.sonrakiSoru || '').slice(0, 160),
+    });
+  } catch (e) {
+    console.error('[/gemini/donemsel-analiz]', e.message);
+    return res.status(500).json({ error: e.message });
+  }
+});
+
+// ── 7) Genel Durum Analizi (holistik / SWOT / yol haritası) ─────────
+router.post('/genel-durum', async (req, res) => {
+  try {
+    const { finansBaglami, projeksiyonOzet } = req.body || {};
+    if (!finansBaglami) {
+      return res.status(400).json({ error: 'finansBaglami alanı gereklidir.' });
+    }
+
+    const finansBaglamiJson = typeof finansBaglami === 'string'
+      ? finansBaglami
+      : JSON.stringify(finansBaglami, null, 2);
+    const projeksiyonJson = projeksiyonOzet == null
+      ? '{}'
+      : typeof projeksiyonOzet === 'string'
+        ? projeksiyonOzet
+        : JSON.stringify(projeksiyonOzet, null, 2);
+
+    const prompt = buildGenelDurumAnalizPrompt({ finansBaglamiJson, projeksiyonJson });
+
+    const text = await callGemini(prompt, {
+      opKey: 'genelDurumAnaliz',
+      temperature: 0.45,
+      timeoutMs: 40000,
+    });
+
+    const json = safeParseJson(text);
+    if (!json) return res.status(502).json({ error: 'AI yanıtı işlenemedi.' });
+
+    const VALID_SEVIYE = new Set(['iyi', 'uyari', 'kritik']);
+    const arr = (v, max = 6) =>
+      Array.isArray(v) ? v.slice(0, max).map((x) => String(x || '').slice(0, 260)).filter(Boolean) : [];
+
+    const strat = Array.isArray(json.stratejik)
+      ? json.stratejik.slice(0, 5).map((s) => ({
+          alan: String(s?.alan || '').slice(0, 32),
+          aksiyon: String(s?.aksiyon || '').slice(0, 280),
+          etki: String(s?.etki || '').slice(0, 200),
+        }))
+      : [];
+
+    const yol = (json.yolHaritasi && typeof json.yolHaritasi === 'object') ? json.yolHaritasi : {};
+    const kpi = (json.kpi && typeof json.kpi === 'object') ? json.kpi : {};
+
+    const skor = Math.max(0, Math.min(100, Math.round(Number(json.saglikSkoru) || 0)));
+
+    return res.json({
+      baslik: String(json.baslik || 'Genel Nakit Sağlığı').slice(0, 80),
+      saglikSkoru: skor,
+      saglikSeviyesi: VALID_SEVIYE.has(json.saglikSeviyesi) ? json.saglikSeviyesi : 'uyari',
+      genelOzet: String(json.genelOzet || '').slice(0, 600),
+      guclu: arr(json.guclu, 6),
+      zayif: arr(json.zayif, 6),
+      firsat: arr(json.firsat, 6),
+      tehdit: arr(json.tehdit, 6),
+      stratejik: strat,
+      yolHaritasi: {
+        k30: arr(yol.k30, 5),
+        k60: arr(yol.k60, 5),
+        k90: arr(yol.k90, 5),
+      },
+      kpi: {
+        likidite: String(kpi.likidite || '').slice(0, 200),
+        karlilik: String(kpi.karlilik || '').slice(0, 200),
+        tahsilatHizi: String(kpi.tahsilatHizi || '').slice(0, 200),
+        giderEsneklik: String(kpi.giderEsneklik || '').slice(0, 200),
+      },
+      kapanis: String(json.kapanis || '').slice(0, 240),
+    });
+  } catch (e) {
+    console.error('[/gemini/genel-durum]', e.message);
     return res.status(500).json({ error: e.message });
   }
 });
