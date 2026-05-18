@@ -3,10 +3,15 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   MessageCircle, X, Send, Trash2, Bot, User,
   TrendingUp, AlertTriangle, Sparkles, Loader2,
-  FileText, Wand2, ChevronRight, CheckCircle2,
+  FileText, Wand2, ChevronRight, CheckCircle2, Calendar,
 } from "lucide-react";
 import { DashboardContext } from "./Dashboard";
-import { hesaplaProjeksiyon, projeksiyonOzeti } from "../services/nakitTahmin";
+import {
+  hesaplaProjeksiyon,
+  projeksiyonOzeti,
+  hesaplaFinansBaglami,
+  finansBaglamMetni,
+} from "../services/nakitTahmin";
 import {
   getChatResponse,
   getSenaryoAnalizi,
@@ -112,6 +117,18 @@ export default function FloatingFinansAsistani() {
 
 // ── Sohbet Tab ─────────────────────────────────────────────────────
 
+function bugunYYYYMM() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function ayEtiketi(yyyymm) {
+  if (!/^\d{4}-\d{2}$/.test(yyyymm)) return yyyymm;
+  const [y, m] = yyyymm.split("-").map(Number);
+  const isim = new Date(y, m - 1, 1).toLocaleString("tr-TR", { month: "long" });
+  return `${isim} ${y}`;
+}
+
 function SohbetTab({ olaylar, isletme, uid }) {
   const [messages, setMessages] = useState([]);
   const [optimistic, setOptimistic] = useState([]);
@@ -119,13 +136,31 @@ function SohbetTab({ olaylar, isletme, uid }) {
   const [loading, setLoading] = useState(false);
   const [loadingHint, setLoadingHint] = useState("");
   const [chatError, setChatError] = useState("");
+  const [seciliAy, setSeciliAy] = useState(() => bugunYYYYMM());
   const scrollRef = useRef(null);
+
+  const mevcutAylar = useMemo(() => {
+    const set = new Set();
+    set.add(bugunYYYYMM());
+    for (const o of olaylar || []) {
+      const k = String(o?.tarih || "").slice(0, 7);
+      if (/^\d{4}-\d{2}$/.test(k)) set.add(k);
+    }
+    return [...set].sort((a, b) => (a < b ? 1 : -1)); // yeniden eskiye
+  }, [olaylar]);
 
   const projeksiyon = useMemo(
     () => hesaplaProjeksiyon(olaylar, isletme.mevcutKasa || 0, isletme.gunlukSatis || 0),
     [olaylar, isletme]
   );
-  const ozetStr = useMemo(() => projeksiyonOzeti(projeksiyon), [projeksiyon]);
+  const finansBaglami = useMemo(
+    () => hesaplaFinansBaglami({ olaylar, isletme, seciliAy }),
+    [olaylar, isletme, seciliAy]
+  );
+  const ozetStr = useMemo(
+    () => finansBaglamMetni(projeksiyon, finansBaglami),
+    [projeksiyon, finansBaglami]
+  );
 
   useEffect(() => {
     if (!uid) return;
@@ -242,8 +277,26 @@ function SohbetTab({ olaylar, isletme, uid }) {
   };
 
   const handleClear = async () => {
+    if (loading) return;
+    const onay = typeof window !== "undefined"
+      ? window.confirm("Tüm sohbet geçmişi silinsin mi? Bu işlem geri alınamaz.")
+      : true;
+    if (!onay) return;
+
+    setOptimistic([]);
+    setMessages([]);
+    setChatError("");
     if (!uid) return;
-    await clearChatGecmisi(uid);
+    try {
+      await clearChatGecmisi(uid);
+    } catch (e) {
+      const msg = e?.message || String(e);
+      setChatError(
+        msg.includes("permission") || msg.includes("Permission")
+          ? "Sohbet silinemedi: Firestore Rules → chatGecmisi izinleri eksik."
+          : `Sohbet silinemedi: ${msg}`
+      );
+    }
   };
 
   const handleKeyDown = (e) => {
@@ -255,6 +308,31 @@ function SohbetTab({ olaylar, isletme, uid }) {
 
   return (
     <div className="flex flex-col h-[50vh]">
+      {/* Üst bar: Ay seçici + Sohbeti Temizle */}
+      <div className="flex items-center justify-between gap-2 px-3 pt-2 pb-2 border-b border-white/6">
+        <label className="flex items-center gap-1.5 text-[10px] font-black text-slate-500 uppercase tracking-widest">
+          <Calendar className="w-3 h-3 text-amber-400" />
+          <span>Ay</span>
+          <select
+            value={seciliAy}
+            onChange={(e) => setSeciliAy(e.target.value)}
+            className="bg-[#071020]/70 border border-white/10 rounded-lg px-2 py-1 text-[11px] font-bold text-slate-200 outline-none focus:border-amber-500/40"
+          >
+            {mevcutAylar.map((a) => (
+              <option key={a} value={a}>{ayEtiketi(a)}</option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          onClick={handleClear}
+          disabled={loading || (messages.length === 0 && optimistic.length === 0)}
+          className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-red-400/80 hover:text-red-400 hover:bg-red-500/10 border border-red-500/20 rounded-lg px-2 py-1 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          title="Tüm sohbet geçmişini sil"
+        >
+          <Trash2 className="w-3 h-3" /> Sohbeti Temizle
+        </button>
+      </div>
       {/* Messages */}
       <motion.div ref={scrollRef} className="flex-1 overflow-y-auto p-3 space-y-2">
         {chatError && (
@@ -338,13 +416,6 @@ function SohbetTab({ olaylar, isletme, uid }) {
       {/* Input */}
       <div className="p-3 border-t border-white/8">
         <div className="flex gap-2">
-          <button
-            onClick={handleClear}
-            className="p-2 rounded-xl text-slate-600 hover:text-red-400 hover:bg-red-500/10 transition-colors"
-            title="Sohbeti temizle"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
