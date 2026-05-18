@@ -6,9 +6,12 @@ import {
   ArrowUpRight, ArrowDownRight, ArrowRight,
   LayoutDashboard, Receipt, PieChart, PlusCircle,
   Building2, AlertTriangle, Sparkles, RefreshCw, CheckCircle2,
+  Clock, Calendar, BarChart3, Lightbulb, Info,
 } from "lucide-react";
-import { getNakitInsight, isGeminiConfigured } from "../services/gemini";
+import { getNakitInsight, getDonemselAnaliz, isGeminiConfigured } from "../services/gemini";
 import { hesaplaYerelIpucu } from "../services/yerelIpucu";
+import { hesaplaYerelDonemselAnaliz } from "../services/yerelDonemselAnaliz";
+import { hesaplaProjeksiyon, hesaplaFinansBaglami } from "../services/nakitTahmin";
 
 const fmt = (n) =>
   new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 }).format(n);
@@ -479,6 +482,278 @@ function AiIpucu({ riskScore = 0, totalGelir = 0, totalGider = 0, netBakiye = 0,
   );
 }
 
+// ── Dönemsel AI Analizi (Günlük / Haftalık / Aylık) ────────────────
+
+const DONEMLER = [
+  { id: "gunluk", label: "Günlük", icon: Clock },
+  { id: "haftalik", label: "Haftalık", icon: Calendar },
+  { id: "aylik", label: "Aylık", icon: BarChart3 },
+];
+
+function seviyeRozeti(seviye) {
+  if (seviye === "iyi") {
+    return { renk: "text-emerald-400", bg: "bg-emerald-500/10 border-emerald-500/30", etiket: "İYİ" };
+  }
+  if (seviye === "kritik") {
+    return { renk: "text-red-400", bg: "bg-red-500/10 border-red-500/30", etiket: "KRİTİK" };
+  }
+  return { renk: "text-amber-400", bg: "bg-amber-500/10 border-amber-500/30", etiket: "UYARI" };
+}
+
+function DonemselAiAnaliz({ olaylar = [], isletme = {} }) {
+  const [donem, setDonem] = React.useState("aylik");
+  const [loading, setLoading] = React.useState(false);
+  const [aiAktif, setAiAktif] = React.useState(false);
+  const [hata, setHata] = React.useState("");
+  const [sonuclar, setSonuclar] = React.useState({}); // { gunluk, haftalik, aylik }
+
+  const finansBaglami = React.useMemo(
+    () => hesaplaFinansBaglami({ olaylar, isletme }),
+    [olaylar, isletme]
+  );
+  const projeksiyon = React.useMemo(
+    () => hesaplaProjeksiyon(olaylar, isletme?.mevcutKasa || 0, isletme?.gunlukSatis || 0),
+    [olaylar, isletme]
+  );
+
+  const yerelGoster = React.useCallback(
+    (hedef = donem) => {
+      const yerel = hesaplaYerelDonemselAnaliz({
+        donem: hedef,
+        olaylar,
+        finansBaglami,
+        projeksiyon,
+      });
+      setSonuclar((p) => ({ ...p, [hedef]: yerel }));
+      setAiAktif(false);
+    },
+    [donem, olaylar, finansBaglami, projeksiyon]
+  );
+
+  const yukle = async (hedef = donem) => {
+    setLoading(true);
+    setHata("");
+    if (!isGeminiConfigured()) {
+      yerelGoster(hedef);
+      setLoading(false);
+      return;
+    }
+    try {
+      const r = await getDonemselAnaliz({
+        donem: hedef,
+        finansBaglami,
+        projeksiyonOzet: projeksiyon?.ozet,
+      });
+      setSonuclar((p) => ({ ...p, [hedef]: r }));
+      setAiAktif(true);
+    } catch (e) {
+      console.warn("Dönemsel analiz başarısız, yerel motor kullanılacak:", e?.message || e);
+      setHata(
+        e?.message?.includes("limit") || e?.code === "HTTP_429"
+          ? "API limiti aşıldı; yerel motorla devam edildi."
+          : ""
+      );
+      yerelGoster(hedef);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  React.useEffect(() => {
+    if (!sonuclar[donem]) yerelGoster(donem);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [donem]);
+
+  React.useEffect(() => {
+    setSonuclar({});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [olaylar, isletme]);
+
+  const veri = sonuclar[donem];
+  const stil = veri ? seviyeRozeti(veri.seviye) : seviyeRozeti("uyari");
+
+  return (
+    <motion.div variants={item} className="space-y-3">
+      <div className="flex items-center justify-between px-1">
+        <div className="flex items-center gap-1.5">
+          <Sparkles className="w-3 h-3 text-amber-400" />
+          <p className="text-slate-500 text-[10px] font-black uppercase tracking-widest">
+            AI Dönemsel Analiz
+          </p>
+        </div>
+        {aiAktif && (
+          <span className="text-[9px] font-black text-emerald-400/80 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded-full uppercase tracking-widest">
+            Gemini
+          </span>
+        )}
+      </div>
+
+      <div className="bg-[#0C1829]/80 border border-white/8 rounded-3xl p-5 space-y-4">
+        {/* Sekme + Yenile */}
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <div className="flex gap-1 bg-[#071020]/60 border border-white/10 rounded-2xl p-1">
+            {DONEMLER.map((d) => {
+              const Icon = d.icon;
+              const aktif = donem === d.id;
+              return (
+                <button
+                  key={d.id}
+                  onClick={() => setDonem(d.id)}
+                  disabled={loading}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+                    aktif
+                      ? "bg-amber-500/20 text-amber-400 border border-amber-500/30"
+                      : "text-slate-500 hover:text-slate-300"
+                  } disabled:opacity-40`}
+                >
+                  <Icon className="w-3 h-3" />
+                  {d.label}
+                </button>
+              );
+            })}
+          </div>
+          <motion.button
+            whileTap={{ scale: 0.94 }}
+            onClick={() => yukle(donem)}
+            disabled={loading}
+            className="flex items-center gap-1.5 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-400 font-black px-3 py-1.5 rounded-xl text-[10px] uppercase tracking-widest transition-colors disabled:opacity-40"
+          >
+            <motion.div animate={loading ? { rotate: 360 } : { rotate: 0 }} transition={loading ? { duration: 1, repeat: Infinity, ease: "linear" } : {}}>
+              <RefreshCw className="w-3 h-3" />
+            </motion.div>
+            {loading ? "Hazırlanıyor" : "AI ile Analiz"}
+          </motion.button>
+        </div>
+
+        {hata && (
+          <div className="text-[10px] text-amber-400/80 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2">
+            {hata}
+          </div>
+        )}
+
+        <AnimatePresence mode="wait">
+          {loading && !veri ? (
+            <motion.div key="loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-2 py-2">
+              {[0, 1, 2, 3].map((i) => (
+                <motion.div
+                  key={i}
+                  className="h-2 bg-amber-500/20 rounded-full"
+                  style={{ width: `${[90, 70, 80, 50][i]}%` }}
+                  animate={{ opacity: [0.3, 0.7, 0.3] }}
+                  transition={{ duration: 1, repeat: Infinity, delay: i * 0.15 }}
+                />
+              ))}
+            </motion.div>
+          ) : veri ? (
+            <motion.div
+              key={`${donem}-${veri.seviye}-${veri.baslik}`}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              className="space-y-4"
+            >
+              {/* Başlık + seviye */}
+              <div className="flex items-start justify-between gap-3 flex-wrap">
+                <div className="space-y-1 min-w-0">
+                  <h3 className="text-sm font-black text-white tracking-tight truncate">
+                    {veri.baslik}
+                  </h3>
+                  {veri.ozet && (
+                    <p className="text-slate-400 text-xs leading-relaxed">{veri.ozet}</p>
+                  )}
+                </div>
+                <span className={`shrink-0 text-[10px] font-black px-2 py-1 rounded-full border ${stil.bg} ${stil.renk} uppercase tracking-widest`}>
+                  {stil.etiket}
+                </span>
+              </div>
+
+              {/* Sistem Analizi rakamları */}
+              {veri.sistemAnalizi && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <SistemKutu etiket="Toplam Gelir" deger={veri.sistemAnalizi.toplamGelir} renk="text-emerald-400" />
+                  <SistemKutu etiket="Toplam Gider" deger={veri.sistemAnalizi.toplamGider} renk="text-red-400" />
+                  <SistemKutu etiket="Net Nakit" deger={veri.sistemAnalizi.netNakit} renk="text-amber-300" />
+                  <SistemKutu
+                    etiket="Risk Skoru"
+                    deger={veri.sistemAnalizi.riskSkoru != null ? `%${veri.sistemAnalizi.riskSkoru}` : "—"}
+                    renk={
+                      (veri.sistemAnalizi.riskSkoru || 0) >= 85
+                        ? "text-red-400"
+                        : (veri.sistemAnalizi.riskSkoru || 0) >= 60
+                        ? "text-amber-400"
+                        : "text-emerald-400"
+                    }
+                  />
+                </div>
+              )}
+
+              {Array.isArray(veri.sistemAnalizi?.kritikKategoriler) && veri.sistemAnalizi.kritikKategoriler.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Kritik kategoriler:</span>
+                  {veri.sistemAnalizi.kritikKategoriler.map((k) => (
+                    <span key={k} className="text-[10px] font-bold text-amber-300 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full">
+                      {k}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {/* Bulgular */}
+              {Array.isArray(veri.bulgular) && veri.bulgular.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="flex items-center gap-1.5 text-[10px] font-black text-slate-500 uppercase tracking-widest">
+                    <Info className="w-3 h-3 text-blue-400" /> Bulgular
+                  </p>
+                  <ul className="space-y-1.5">
+                    {veri.bulgular.map((b, i) => (
+                      <li key={i} className="flex gap-2 text-xs text-slate-300 leading-relaxed">
+                        <span className="mt-1 w-1 h-1 rounded-full bg-blue-400 shrink-0" />
+                        <span>{b}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Öneriler */}
+              {Array.isArray(veri.oneriler) && veri.oneriler.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="flex items-center gap-1.5 text-[10px] font-black text-slate-500 uppercase tracking-widest">
+                    <Lightbulb className="w-3 h-3 text-amber-400" /> Öneriler
+                  </p>
+                  <ul className="space-y-1.5">
+                    {veri.oneriler.map((o, i) => (
+                      <li key={i} className="flex gap-2 text-xs text-emerald-300 leading-relaxed">
+                        <CheckCircle2 className="w-3 h-3 mt-0.5 shrink-0 text-emerald-400" />
+                        <span>{o}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {veri.sonrakiSoru && (
+                <p className="text-[10px] text-slate-500 italic pt-2 border-t border-white/5">
+                  💬 {veri.sonrakiSoru}
+                </p>
+              )}
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </div>
+    </motion.div>
+  );
+}
+
+function SistemKutu({ etiket, deger, renk }) {
+  return (
+    <div className="bg-[#071020]/60 border border-white/8 rounded-2xl p-3">
+      <p className="text-[9px] font-black uppercase tracking-widest text-slate-500 mb-1">{etiket}</p>
+      <p className={`text-sm font-black tracking-tight ${renk}`}>{deger || "—"}</p>
+    </div>
+  );
+}
+
 // ── Ana Sayfa ──────────────────────────────────────────────────────
 export default function AnaSayfa() {
   const ctx = useOutletContext();
@@ -526,6 +801,8 @@ export default function AnaSayfa() {
             />
           </div>
         </div>
+
+        <DonemselAiAnaliz olaylar={olaylar} isletme={isletme} />
       </motion.div>
     </motion.div>
   );
