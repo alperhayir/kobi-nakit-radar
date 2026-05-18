@@ -1,22 +1,22 @@
 import React, { useState, useEffect } from "react";
 import { Outlet, NavLink, useLocation } from "react-router-dom";
 import { signOut } from "firebase/auth";
-import { auth } from "./firebase";
+import { auth } from "../firebase";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   TrendingUp, TrendingDown, Wallet, Activity,
   ScanLine, Sparkles, RefreshCw, AlertTriangle,
   CheckCircle2, ArrowUpRight, ArrowDownRight,
   LayoutDashboard, BarChart2, Receipt, PlusCircle,
-  User, Save, X, LogOut, PieChart, HelpCircle, Home,
+  User, Save, X, LogOut, PieChart, HelpCircle, Home, Lock,
 } from "lucide-react";
 import BackgroundAnimation from "./BackgroundAnimation";
 import YardimPaneli from "./YardimPaneli";
 import FloatingFinansAsistani from "./FloatingFinansAsistani";
-import logoSvg from "./assets/logo.svg";
-import { subscribeToNakitOlaylari, getIsletmeBilgileri, saveIsletmeBilgileri, ensureUserProfile } from "./services/firestore";
-import { getNakitInsight, isGeminiConfigured } from "./services/gemini";
-import { hesaplaYerelIpucu } from "./services/yerelIpucu";
+import logoSvg from "../assets/logo.svg";
+import { subscribeToNakitOlaylari, getIsletmeBilgileri, saveIsletmeBilgileri, ensureUserProfile } from "../services/firestore";
+import { getNakitInsight, isGeminiConfigured } from "../services/gemini";
+import { hesaplaYerelIpucu } from "../services/yerelIpucu";
 
 const fmt = (n) =>
   new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 }).format(n);
@@ -177,6 +177,18 @@ function AiInsight({ riskScore = 0, totalGelir = 0, totalGider = 0, netBakiye = 
 function ProfilPaneli({ user, onClose }) {
   const [displayName, setDisplayName] = useState(user.displayName || "");
   const [saved, setSaved] = useState(false);
+  const [sifrePanelAcik, setSifrePanelAcik] = useState(false);
+  const [mevcutSifre, setMevcutSifre] = useState("");
+  const [yeniSifre, setYeniSifre] = useState("");
+  const [yeniSifreTekrar, setYeniSifreTekrar] = useState("");
+  const [sifreHata, setSifreHata] = useState("");
+  const [sifreBasari, setSifreBasari] = useState(false);
+  const [sifreLoading, setSifreLoading] = useState(false);
+  const [googleSifrePanelAcik, setGoogleSifrePanelAcik] = useState(false);
+  const [googleYeniSifre, setGoogleYeniSifre] = useState("");
+  const [googleYeniSifreTekrar, setGoogleYeniSifreTekrar] = useState("");
+  const [googleSifreBasari, setGoogleSifreBasari] = useState(false);
+  const isEmailUser = user.providerData?.some(p => p.providerId === "password");
 
   const handleSave = async () => {
     try {
@@ -187,6 +199,47 @@ function ProfilPaneli({ user, onClose }) {
     } catch (e) {
       console.error(e);
     }
+  };
+
+  const handleSifreDegistir = async () => {
+    if (!mevcutSifre || !yeniSifre || !yeniSifreTekrar) { setSifreHata("Tüm alanları doldurun."); return; }
+    if (yeniSifre !== yeniSifreTekrar) { setSifreHata("Yeni şifreler uyuşmuyor."); return; }
+    if (yeniSifre.length < 6) { setSifreHata("Şifre en az 6 karakter olmalıdır."); return; }
+    setSifreLoading(true);
+    setSifreHata("");
+    try {
+      const { EmailAuthProvider, reauthenticateWithCredential, updatePassword } = await import("firebase/auth");
+      const credential = EmailAuthProvider.credential(user.email, mevcutSifre);
+      await reauthenticateWithCredential(auth.currentUser, credential);
+      await updatePassword(auth.currentUser, yeniSifre);
+      setSifreBasari(true);
+      setMevcutSifre(""); setYeniSifre(""); setYeniSifreTekrar("");
+      setTimeout(() => { setSifreBasari(false); setSifrePanelAcik(false); }, 2500);
+    } catch (e) {
+      const code = e?.code;
+      if (code === "auth/wrong-password" || code === "auth/invalid-credential") setSifreHata("Mevcut şifre yanlış.");
+      else setSifreHata("Şifre değiştirilemedi. Lütfen tekrar deneyin.");
+    } finally { setSifreLoading(false); }
+  };
+
+  const handleGoogleSifreAyarla = async () => {
+    if (!googleYeniSifre || !googleYeniSifreTekrar) { setSifreHata("Her iki alanı da doldurun."); return; }
+    if (googleYeniSifre !== googleYeniSifreTekrar) { setSifreHata("Şifreler uyuşmuyor."); return; }
+    if (googleYeniSifre.length < 6) { setSifreHata("Şifre en az 6 karakter olmalıdır."); return; }
+    setSifreLoading(true);
+    setSifreHata("");
+    try {
+      const { EmailAuthProvider, linkWithCredential } = await import("firebase/auth");
+      const credential = EmailAuthProvider.credential(user.email, googleYeniSifre);
+      await linkWithCredential(auth.currentUser, credential);
+      setGoogleSifreBasari(true);
+      setGoogleYeniSifre(""); setGoogleYeniSifreTekrar("");
+      setTimeout(() => { setGoogleSifreBasari(false); setGoogleSifrePanelAcik(false); }, 2500);
+    } catch (e) {
+      const code = e?.code;
+      if (code === "auth/provider-already-linked") setSifreHata("Bu hesapta zaten şifre tanımlı.");
+      else setSifreHata("Şifre ayarlanamadı. Lütfen tekrar deneyin.");
+    } finally { setSifreLoading(false); }
   };
 
   return (
@@ -244,6 +297,135 @@ function ProfilPaneli({ user, onClose }) {
               disabled
               className="w-full bg-[#071020]/40 border border-[#1E3A5F]/50 p-3.5 rounded-2xl text-sm text-slate-500 cursor-not-allowed"
             />
+          </div>
+
+          <div className="space-y-2">
+            {!isEmailUser ? (
+              /* Google kullanıcısı – şifre ayarla */
+              <div className="space-y-2">
+                {googleSifreBasari ? (
+                  <motion.div initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }}
+                    className="bg-emerald-500/10 border border-emerald-500/20 rounded-2xl px-4 py-3">
+                    <p className="text-emerald-400 text-xs font-bold flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4" /> Şifre başarıyla ayarlandı!</p>
+                    <p className="text-slate-500 text-[11px] mt-1">Artık e-posta ve şifrenizle de giriş yapabilirsiniz.</p>
+                  </motion.div>
+                ) : (
+                  <>
+                    <button
+                      onClick={() => { setGoogleSifrePanelAcik(s => !s); setSifreHata(""); }}
+                      className="flex items-center gap-2 text-slate-500 hover:text-amber-400 transition-colors text-[10px] font-black uppercase tracking-widest"
+                    >
+                      <Lock className="w-3.5 h-3.5" />
+                      {googleSifrePanelAcik ? "İptal" : "Şifreyi Değiştir"}
+                    </button>
+                    <AnimatePresence>
+                      {googleSifrePanelAcik && (
+                        <motion.div
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={{ duration: 0.2 }}
+                          className="overflow-hidden"
+                        >
+                          <div className="space-y-2.5 pt-2 border-t border-white/8">
+                            <p className="text-slate-500 text-[11px]">Google hesabınıza şifre ekleyerek e-posta ile de giriş yapabilirsiniz.</p>
+                            <input
+                              type="password" placeholder="Yeni şifre" value={googleYeniSifre}
+                              onChange={e => setGoogleYeniSifre(e.target.value)}
+                              className="w-full bg-[#071020]/80 border border-[#1E3A5F] p-3.5 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm text-white placeholder:text-slate-600"
+                            />
+                            <input
+                              type="password" placeholder="Yeni şifre tekrar" value={googleYeniSifreTekrar}
+                              onChange={e => setGoogleYeniSifreTekrar(e.target.value)}
+                              className="w-full bg-[#071020]/80 border border-[#1E3A5F] p-3.5 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm text-white placeholder:text-slate-600"
+                            />
+                            {sifreHata && <p className="text-red-400 text-[10px] font-bold bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">{sifreHata}</p>}
+                            <motion.button
+                              whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}
+                              onClick={handleGoogleSifreAyarla}
+                              disabled={sifreLoading}
+                              className="w-full flex items-center justify-center gap-2 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-400 font-black py-3 rounded-2xl text-sm transition-colors disabled:opacity-50"
+                            >
+                              {sifreLoading ? (
+                                <div className="flex gap-1.5">{[0,1,2].map(i => <motion.div key={i} className="w-2 h-2 bg-amber-400 rounded-full" animate={{ y: [0,-6,0] }} transition={{ duration: 0.5, repeat: Infinity, delay: i*0.12 }} />)}</div>
+                              ) : <><Lock className="w-4 h-4" /> Şifreyi Kaydet</>}
+                            </motion.button>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </>
+                )}
+              </div>
+            ) : (
+              /* E-posta kullanıcısı – şifre değiştir */
+              <>
+              <button
+                onClick={() => { setSifrePanelAcik(s => !s); setSifreHata(""); }}
+                className="flex items-center gap-2 text-slate-500 hover:text-amber-400 transition-colors text-[10px] font-black uppercase tracking-widest"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                {sifrePanelAcik ? "İptal" : "Şifre Değiştir"}
+              </button>
+              <AnimatePresence>
+                {sifrePanelAcik && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.2 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="space-y-2.5 pt-2 border-t border-white/8">
+                      <input
+                        type="password" placeholder="Mevcut şifre" value={mevcutSifre}
+                        onChange={e => setMevcutSifre(e.target.value)}
+                        className="w-full bg-[#071020]/80 border border-[#1E3A5F] p-3.5 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm text-white placeholder:text-slate-600"
+                      />
+                      <input
+                        type="password" placeholder="Yeni şifre" value={yeniSifre}
+                        onChange={e => setYeniSifre(e.target.value)}
+                        className="w-full bg-[#071020]/80 border border-[#1E3A5F] p-3.5 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm text-white placeholder:text-slate-600"
+                      />
+                      <input
+                        type="password" placeholder="Yeni şifre tekrar" value={yeniSifreTekrar}
+                        onChange={e => setYeniSifreTekrar(e.target.value)}
+                        className="w-full bg-[#071020]/80 border border-[#1E3A5F] p-3.5 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm text-white placeholder:text-slate-600"
+                      />
+                      {sifreHata && (
+                        <p className="text-red-400 text-[10px] font-bold bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">{sifreHata}</p>
+                      )}
+                      <AnimatePresence>
+                        {sifreBasari && (
+                          <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                            className="flex items-center gap-1.5 text-emerald-400 text-xs font-bold">
+                            <CheckCircle2 className="w-4 h-4" /> Şifre başarıyla değiştirildi!
+                          </motion.p>
+                        )}
+                      </AnimatePresence>
+                      <motion.button
+                        whileHover={{ scale: 1.02 }}
+                        whileTap={{ scale: 0.97 }}
+                        onClick={handleSifreDegistir}
+                        disabled={sifreLoading}
+                        className="w-full flex items-center justify-center gap-2 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-400 font-black py-3 rounded-2xl text-sm transition-colors disabled:opacity-50"
+                      >
+                        {sifreLoading ? (
+                          <div className="flex gap-1.5">
+                            {[0, 1, 2].map(i => (
+                              <motion.div key={i} className="w-2 h-2 bg-amber-400 rounded-full" animate={{ y: [0, -6, 0] }} transition={{ duration: 0.5, repeat: Infinity, delay: i * 0.12 }} />
+                            ))}
+                          </div>
+                        ) : (
+                          <><Lock className="w-4 h-4" /> Şifreyi Güncelle</>
+                        )}
+                      </motion.button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+              </>
+            )}
           </div>
 
           <div className="flex gap-3 pt-1">

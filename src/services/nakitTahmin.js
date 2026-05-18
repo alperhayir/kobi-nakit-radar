@@ -211,3 +211,220 @@ export function projeksiyonOzeti(projeksiyon) {
   const { ozet } = projeksiyon;
   return JSON.stringify(ozet, null, 2);
 }
+
+/* ─────────────────────────────────────────────────────────────────────
+ *  Geniş finans bağlamı (AI sohbeti için)
+ *  Tek bir ayın gerçekleşen/beklenen gelir-gider, kategori dağılımı,
+ *  riskli işlemler ve geçmiş 3 ay verisini birlikte üretir.
+ *  nakit projeksiyonunu BOZMAZ; yanına ek alan döner.
+ * ───────────────────────────────────────────────────────────────────── */
+
+function ayKey(tarih) {
+  return String(tarih || "").slice(0, 7);
+}
+
+function ayBaslangic(yyyymm) {
+  return `${yyyymm}-01`;
+}
+
+function ayBitis(yyyymm) {
+  const [y, m] = yyyymm.split("-").map(Number);
+  const d = new Date(y, m, 0);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function oncekiAyKey(yyyymm) {
+  const [y, m] = yyyymm.split("-").map(Number);
+  const d = new Date(y, m - 2, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function sum(arr, sel = (x) => x) {
+  return arr.reduce((s, x) => s + (Number(sel(x)) || 0), 0);
+}
+
+function ayOzetiHesapla(olaylar, yyyymm) {
+  const ayIslem = olaylar.filter((o) => ayKey(o.tarih) === yyyymm);
+
+  const gerceklesenGelir = sum(
+    ayIslem.filter((o) => o.tip === "giris" && o.durum === "Kesin"),
+    (o) => o.tutar
+  );
+  const beklenenGelir = sum(
+    ayIslem.filter((o) => o.tip === "giris" && o.durum === "Beklenen"),
+    (o) => o.tutar
+  );
+  const gecikmisGelir = sum(
+    ayIslem.filter((o) => o.tip === "giris" && o.durum === "Gecikmiş"),
+    (o) => o.tutar
+  );
+  const gerceklesenGider = sum(
+    ayIslem.filter((o) => o.tip === "cikis" && o.durum === "Kesin"),
+    (o) => o.tutar
+  );
+  const beklenenGider = sum(
+    ayIslem.filter((o) => o.tip === "cikis" && o.durum === "Beklenen"),
+    (o) => o.tutar
+  );
+
+  const toplamGelirTahmini = gerceklesenGelir + beklenenGelir + gecikmisGelir;
+  const toplamGiderTahmini = gerceklesenGider + beklenenGider;
+  const netNakit = gerceklesenGelir - gerceklesenGider;
+  const netNakitTahmini = toplamGelirTahmini - toplamGiderTahmini;
+
+  const tabanGelir = toplamGelirTahmini || gerceklesenGelir;
+  const tabanGider = toplamGiderTahmini || gerceklesenGider;
+  const riskSkoru =
+    tabanGelir > 0
+      ? Math.round((tabanGider / tabanGelir) * 100)
+      : tabanGider > 0
+      ? 100
+      : 0;
+  const riskSeviyesi =
+    riskSkoru >= 85 ? "yüksek" : riskSkoru >= 60 ? "orta" : "düşük";
+
+  const kategoriToplam = (filtre) => {
+    const m = new Map();
+    for (const o of ayIslem.filter(filtre)) {
+      const k = o.kategori || "Diğer";
+      m.set(k, (m.get(k) || 0) + (Number(o.tutar) || 0));
+    }
+    return [...m.entries()]
+      .map(([kategori, tutar]) => ({ kategori, tutar }))
+      .sort((a, b) => b.tutar - a.tutar);
+  };
+
+  return {
+    ay: yyyymm,
+    araliki: { baslangic: ayBaslangic(yyyymm), bitis: ayBitis(yyyymm) },
+    toplamGerceklesenGelir: gerceklesenGelir,
+    toplamBeklenenGelir: beklenenGelir,
+    toplamGecikmisGelir: gecikmisGelir,
+    toplamGerceklesenGider: gerceklesenGider,
+    toplamBeklenenGider: beklenenGider,
+    toplamGelirTahmini,
+    toplamGiderTahmini,
+    netNakit,
+    netNakitTahmini,
+    riskSkoru,
+    riskSeviyesi,
+    gelirKategorileri: kategoriToplam((o) => o.tip === "giris"),
+    giderKategorileri: kategoriToplam((o) => o.tip === "cikis"),
+    islemSayisi: ayIslem.length,
+  };
+}
+
+function riskliIslemleri(olaylar, bugun) {
+  return olaylar
+    .filter((o) => {
+      if (o.durum === "Gecikmiş") return true;
+      if (o.tip === "cikis" && o.durum === "Beklenen" && o.tarih >= bugun)
+        return (Number(o.tutar) || 0) >= 5000;
+      return false;
+    })
+    .slice()
+    .sort((a, b) => (b.tutar || 0) - (a.tutar || 0))
+    .slice(0, 8)
+    .map((o) => ({
+      baslik: o.baslik,
+      tutar: Number(o.tutar) || 0,
+      tip: o.tip,
+      durum: o.durum,
+      kategori: o.kategori,
+      tarih: o.tarih,
+    }));
+}
+
+/**
+ * Sohbet için zenginleştirilmiş finans bağlamı.
+ * @returns {object} JSON-serileştirilebilir nesne
+ */
+export function hesaplaFinansBaglami({
+  olaylar = [],
+  isletme = {},
+  bugun = toDateStr(new Date()),
+  seciliAy,
+} = {}) {
+  const aktifAy = seciliAy || bugun.slice(0, 7);
+  const oncekiAy = oncekiAyKey(aktifAy);
+
+  const sonUcAyKeys = [];
+  let cur = aktifAy;
+  for (let i = 0; i < 3; i++) {
+    sonUcAyKeys.push(cur);
+    cur = oncekiAyKey(cur);
+  }
+
+  const ayIslemleri = olaylar
+    .filter((o) => ayKey(o.tarih) === aktifAy)
+    .map((o) => ({
+      baslik: o.baslik,
+      tutar: Number(o.tutar) || 0,
+      tip: o.tip,
+      kategori: o.kategori,
+      tarih: o.tarih,
+      durum: o.durum,
+      tekrarlama: o.tekrarlama,
+    }));
+
+  const finansalOzet = ayOzetiHesapla(olaylar, aktifAy);
+  const oncekiAyOzeti = ayOzetiHesapla(olaylar, oncekiAy);
+  const sonUcAy = sonUcAyKeys.map((k) => ayOzetiHesapla(olaylar, k));
+
+  const beklenenGirisler = olaylar
+    .filter((o) => o.tip === "giris" && o.durum === "Beklenen" && o.tarih >= bugun)
+    .slice(0, 10)
+    .map((o) => ({ baslik: o.baslik, tutar: o.tutar, tarih: o.tarih, kategori: o.kategori }));
+
+  const beklenenCikislar = olaylar
+    .filter((o) => o.tip === "cikis" && o.durum === "Beklenen" && o.tarih >= bugun)
+    .slice(0, 10)
+    .map((o) => ({ baslik: o.baslik, tutar: o.tutar, tarih: o.tarih, kategori: o.kategori }));
+
+  return {
+    seciliAy: aktifAy,
+    bugun,
+    isletme: {
+      isletmeAdi: isletme?.isletmeAdi || "",
+      mevcutKasa: Number(isletme?.mevcutKasa) || 0,
+      gunlukSatis: Number(isletme?.gunlukSatis) || 0,
+    },
+    finansalOzet,
+    kategoriOzeti: {
+      gelirKategorileri: finansalOzet.gelirKategorileri,
+      giderKategorileri: finansalOzet.giderKategorileri,
+    },
+    nakitAkisi: {
+      beklenenGirisler,
+      beklenenCikislar,
+      riskliIslemler: riskliIslemleri(olaylar, bugun),
+    },
+    gecmisDonemler: {
+      oncekiAy: oncekiAyOzeti,
+      sonUcAy,
+    },
+    ozetTablosu: {
+      mevcutKasa: Number(isletme?.mevcutKasa) || 0,
+      seciliAyNetNakit: finansalOzet.netNakit,
+      seciliAyTahminiNet: finansalOzet.netNakitTahmini,
+      riskSkoru: finansalOzet.riskSkoru,
+      riskSeviyesi: finansalOzet.riskSeviyesi,
+      toplamIslemSayisi: olaylar.length,
+    },
+    ayinIslemleri: ayIslemleri.slice(0, 200),
+  };
+}
+
+/**
+ * Sohbete gönderilecek tek string: projeksiyon özeti + finans bağlamı.
+ */
+export function finansBaglamMetni(projeksiyon, baglam) {
+  return JSON.stringify(
+    {
+      projeksiyon30Gun: projeksiyon?.ozet || null,
+      ...baglam,
+    },
+    null,
+    2
+  );
+}

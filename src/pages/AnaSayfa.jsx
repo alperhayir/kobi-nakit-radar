@@ -7,8 +7,8 @@ import {
   LayoutDashboard, Receipt, PieChart, PlusCircle,
   Building2, AlertTriangle, Sparkles, RefreshCw, CheckCircle2,
 } from "lucide-react";
-import { getNakitInsight, isGeminiConfigured } from "./services/gemini";
-import { hesaplaYerelIpucu } from "./services/yerelIpucu";
+import { getNakitInsight, isGeminiConfigured } from "../services/gemini";
+import { hesaplaYerelIpucu } from "../services/yerelIpucu";
 
 const fmt = (n) =>
   new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 }).format(n);
