@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 255" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="none">
   <defs>
     <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#f59e0b"/>
@@ -14,10 +14,6 @@
     </linearGradient>
     <filter id="glow">
       <feGaussianBlur stdDeviation="3" result="blur"/>
-      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
-    <filter id="textglow">
-      <feGaussianBlur stdDeviation="2.5" result="blur"/>
       <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
   </defs>
@@ -74,14 +70,4 @@
 
   <!-- Alt çizgi -->
   <line x1="38" y1="140" x2="162" y2="140" stroke="#1e3a5f" stroke-width="1" opacity="0.8"/>
-
-  <!-- CodeABI yazısı -->
-  <text x="100" y="230"
-        font-family="'Segoe UI', Arial, sans-serif"
-        font-weight="900"
-        font-size="38"
-        letter-spacing="4"
-        text-anchor="middle"
-        fill="#f59e0b"
-        filter="url(#textglow)">CodeABI</text>
 </svg>

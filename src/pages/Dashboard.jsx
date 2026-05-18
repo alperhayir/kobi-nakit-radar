@@ -1015,7 +1015,7 @@ export default function Dashboard({ user }) {
             <div className="flex items-center justify-between py-3">
               <div className="flex items-center gap-6">
                 <NavLink to="/" className="flex items-center gap-3 shrink-0 hover:opacity-80 transition-opacity">
-                  <img src={logoSvg} alt="CodeABI" className="w-9 h-9" />
+                  <img src={logoSvg} alt="CodeABI" className="h-14 w-14" />
                   <div>
                     <span className="font-black text-sm tracking-tighter">CodeABI</span>
                     <span className="text-blue-300/50 text-[10px] font-bold uppercase tracking-widest block -mt-0.5">FİNANS PLATFORMU</span>

@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { motion } from "framer-motion";
-import { ArrowUpRight, ArrowDownRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowUpRight, ArrowDownRight, ChevronLeft, ChevronRight, X } from "lucide-react";
 
 const fmt = (n) =>
   new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 }).format(n);
@@ -68,10 +68,19 @@ function GelirGiderBar({ totalGelir, totalGider }) {
 export default function Islemler() {
   const { totalGelir, totalGider, olaylar } = useOutletContext();
   const [sayfa, setSayfa] = useState(1);
+  const [filterBaslangic, setFilterBaslangic] = useState("");
+  const [filterBitis, setFilterBitis] = useState("");
 
   const sortedOlaylar = [...olaylar].sort((a, b) => (b.tarih || "").localeCompare(a.tarih || ""));
-  const toplamSayfa = Math.max(1, Math.ceil(sortedOlaylar.length / SAYFA_BOYUTU));
-  const sayfaOlaylar = sortedOlaylar.slice((sayfa - 1) * SAYFA_BOYUTU, sayfa * SAYFA_BOYUTU);
+
+  const filteredOlaylar = sortedOlaylar.filter(o => {
+    if (filterBaslangic && (o.tarih || "") < filterBaslangic) return false;
+    if (filterBitis && (o.tarih || "") > filterBitis) return false;
+    return true;
+  });
+
+  const toplamSayfa = Math.max(1, Math.ceil(filteredOlaylar.length / SAYFA_BOYUTU));
+  const sayfaOlaylar = filteredOlaylar.slice((sayfa - 1) * SAYFA_BOYUTU, sayfa * SAYFA_BOYUTU);
 
   return (
     <motion.div
@@ -96,13 +105,37 @@ export default function Islemler() {
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div>
             <h2 className="font-black text-base tracking-tight">Tüm İşlemler</h2>
-            <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest">{olaylar.length} kayıt</p>
+            <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest">{filteredOlaylar.length} kayıt{filterBaslangic || filterBitis ? " (filtrelenmiş)" : ""}</p>
           </div>
-          {toplamSayfa > 1 && (
-            <p className="text-slate-500 text-[10px] font-bold">
-              Sayfa {sayfa} / {toplamSayfa}
-            </p>
-          )}
+          <div className="flex items-center gap-3 flex-wrap">
+            <div className="flex items-center gap-1.5">
+              <input
+                type="date" value={filterBaslangic}
+                onChange={e => { setFilterBaslangic(e.target.value); setSayfa(1); }}
+                className="bg-white/5 border border-white/10 rounded-xl px-2.5 py-1.5 text-[10px] font-bold text-slate-400 outline-none focus:border-amber-500/50 focus:ring-1 focus:ring-amber-500/30 transition-colors [color-scheme:dark]"
+              />
+              <span className="text-slate-600 text-[10px] font-bold">—</span>
+              <input
+                type="date" value={filterBitis}
+                onChange={e => { setFilterBitis(e.target.value); setSayfa(1); }}
+                className="bg-white/5 border border-white/10 rounded-xl px-2.5 py-1.5 text-[10px] font-bold text-slate-400 outline-none focus:border-amber-500/50 focus:ring-1 focus:ring-amber-500/30 transition-colors [color-scheme:dark]"
+              />
+              {(filterBaslangic || filterBitis) && (
+                <button
+                  onClick={() => { setFilterBaslangic(""); setFilterBitis(""); setSayfa(1); }}
+                  className="text-slate-500 hover:text-red-400 transition-colors"
+                  title="Filtreyi temizle"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+            {toplamSayfa > 1 && (
+              <p className="text-slate-500 text-[10px] font-bold">
+                Sayfa {sayfa} / {toplamSayfa}
+              </p>
+            )}
+          </div>
         </div>
         <div className="space-y-2">
           {sayfaOlaylar.map((o, i) => {
@@ -134,9 +167,9 @@ export default function Islemler() {
               </motion.div>
             );
           })}
-          {olaylar.length === 0 && (
+          {filteredOlaylar.length === 0 && (
             <div className="text-center py-8">
-              <p className="text-slate-600 text-sm font-bold">Henüz işlem yok</p>
+              <p className="text-slate-600 text-sm font-bold">{olaylar.length === 0 ? "Henüz işlem yok" : "Bu tarih aralığında işlem bulunamadı"}</p>
             </div>
           )}
         </div>

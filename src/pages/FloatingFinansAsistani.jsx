@@ -308,21 +308,8 @@ function SohbetTab({ olaylar, isletme, uid }) {
 
   return (
     <div className="flex flex-col h-[50vh]">
-      {/* Üst bar: Ay seçici + Sohbeti Temizle */}
-      <div className="flex items-center justify-between gap-2 px-3 pt-2 pb-2 border-b border-white/6">
-        <label className="flex items-center gap-1.5 text-[10px] font-black text-slate-500 uppercase tracking-widest">
-          <Calendar className="w-3 h-3 text-amber-400" />
-          <span>Ay</span>
-          <select
-            value={seciliAy}
-            onChange={(e) => setSeciliAy(e.target.value)}
-            className="bg-[#071020]/70 border border-white/10 rounded-lg px-2 py-1 text-[11px] font-bold text-slate-200 outline-none focus:border-amber-500/40"
-          >
-            {mevcutAylar.map((a) => (
-              <option key={a} value={a}>{ayEtiketi(a)}</option>
-            ))}
-          </select>
-        </label>
+      {/* Üst bar: Sohbeti Temizle */}
+      <div className="flex items-center justify-end gap-2 px-3 pt-2 pb-2 border-b border-white/6">
         <button
           type="button"
           onClick={handleClear}
