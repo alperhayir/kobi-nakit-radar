@@ -1,7 +1,7 @@
-const KATEGORILER = ["Kira", "Maaş", "Tedarikçi", "Satış", "Fatura", "Diğer"];
-const DURUMLAR    = ["Kesin", "Beklenen", "Gecikmiş"];
-const TEKRARLAMA  = ["Yok", "Aylık", "Haftalık"];
-const GUVEN       = ["Yüksek", "Orta", "Düşük"];
+const KATEGORILER = ['Kira', 'Maaş', 'Tedarikçi', 'Satış', 'Fatura', 'Diğer'];
+const DURUMLAR    = ['Kesin', 'Beklenen', 'Gecikmiş'];
+const TEKRARLAMA  = ['Yok', 'Aylık', 'Haftalık'];
+const GUVEN       = ['Yüksek', 'Orta', 'Düşük'];
 
 export function buildDogalDilOlayPrompt({ metin, referansTarihi }) {
   return `Kullanıcı işletmesi için doğal dilde bir nakit hareketi veya gelecek ödeme/tahsilat tarif ediyor.

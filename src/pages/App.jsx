@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { auth } from './firebase';
+import { auth } from '../firebase';
 import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
@@ -8,18 +8,18 @@ import {
   onAuthStateChanged,
   signOut,
 } from "firebase/auth";
-import emailjs from "@emailjs/browser";
 import { motion, AnimatePresence } from "framer-motion";
 import { Mail, Lock, Eye, EyeOff, ChevronRight, ArrowLeft, TrendingUp, RotateCcw, BarChart2, Sparkles, ShieldCheck, PieChart, Activity } from "lucide-react";
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, useNavigate } from "react-router-dom";
 import Dashboard, { OzetSayfasi } from "./Dashboard";
 import AnaSayfa from "./AnaSayfa";
 import Islemler from "./Islemler";
 import VeriGirisi from "./VeriGirisi";
 import KategoriAnaliz from "./KategoriAnaliz";
 import BackgroundAnimation from "./BackgroundAnimation";
-import logoSvg from "./assets/logo.svg";
+import logoSvg from "../assets/logo.svg";
 
+const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL || "http://localhost:3001").replace(/\/$/, "");
 
 const stagger = {
   hidden: {},
@@ -207,8 +207,6 @@ function App() {
   const [showPassword, setShowPassword] = useState(false);
   const [emailOtp, setEmailOtp] = useState("");
   const [pendingUser, setPendingUser] = useState(null); // doğrulama bekleyen Firebase user
-  const [otpCode, setOtpCode] = useState("");
-  const [otpExpiry, setOtpExpiry] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorKey, setErrorKey] = useState(0);
@@ -216,6 +214,7 @@ function App() {
   const [authReady, setAuthReady] = useState(false);
   const [showTransition, setShowTransition] = useState(false);
   const isOtpFlow = useRef(false);
+  const navigate = useNavigate();
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (u) => {
@@ -235,21 +234,21 @@ function App() {
       isOtpFlow.current = false;
       setUser(u);
       setShowTransition(false);
+      navigate('/', { replace: true });
     }, 2600);
   };
 
-  // ── OTP üret + EmailJS ile gönder (Firestore yok, state'de tutulur) ──
+  // ── OTP: backend üretir + EmailJS ile gönderir ──
   const sendOtp = async (targetEmail) => {
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    const expiry = Date.now() + 5 * 60 * 1000; // 5 dakika
-    setOtpCode(code);
-    setOtpExpiry(expiry);
-    await emailjs.send(
-      import.meta.env.VITE_EMAILJS_SERVICE_ID,
-      import.meta.env.VITE_EMAILJS_TEMPLATE_ID,
-      { email: targetEmail, passcode: code },
-      import.meta.env.VITE_EMAILJS_PUBLIC_KEY,
-    );
+    const res = await fetch(`${BACKEND_URL}/api/otp/send`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: targetEmail }),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || "Doğrulama kodu gönderilemedi.");
+    }
   };
 
   // --- GOOGLE ---
@@ -320,12 +319,21 @@ function App() {
   };
 
   // --- OTP DOĞRULAMA ---
-  const handleOtpVerify = () => {
+  const handleOtpVerify = async () => {
     if (emailOtp.length !== 6) { triggerError("Lütfen 6 haneli kodu girin."); return; }
-    if (!otpCode) { triggerError("Kod bulunamadı. Yeniden kod isteyin."); return; }
-    if (Date.now() > otpExpiry) { triggerError("Kodun süresi dolmuş. Yeniden kod isteyin."); return; }
-    if (emailOtp.trim() !== otpCode) { triggerError("Hatalı kod. Tekrar deneyin."); return; }
-    loginWithTransition(pendingUser);
+    setLoading(true);
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/otp/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, code: emailOtp }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { triggerError(data.error || "Doğrulama başarısız."); return; }
+      loginWithTransition(pendingUser);
+    } catch {
+      triggerError("Sunucuya bağlanılamadı. Backend çalışıyor mu?");
+    } finally { setLoading(false); }
   };
 
   const resendOtp = async () => {

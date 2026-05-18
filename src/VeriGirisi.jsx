@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import { useOutletContext } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -141,6 +141,15 @@ export default function VeriGirisi() {
   const [dragOver, setDragOver] = useState(false);
   const fileRef = useRef(null);
 
+  // ── Hesaplanan değerler ──
+  const totalGelir = useMemo(() => olaylar.filter(o => o.tip === "giris").reduce((s, o) => s + (o.tutar || 0), 0), [olaylar]);
+  const totalGider = useMemo(() => olaylar.filter(o => o.tip === "cikis").reduce((s, o) => s + (o.tutar || 0), 0), [olaylar]);
+  const netBakiye  = totalGelir - totalGider;
+  const gunlukOrtSatis = useMemo(() => {
+    const gunler = new Set(olaylar.filter(o => o.tip === "giris" && o.tarih).map(o => o.tarih)).size;
+    return gunler > 0 ? Math.round(totalGelir / gunler) : 0;
+  }, [olaylar, totalGelir]);
+
   return (
     <motion.div
       key="giris"
@@ -172,30 +181,18 @@ export default function VeriGirisi() {
           </div>
           <div className="space-y-1.5">
             <label className="text-slate-500 text-[10px] font-black uppercase tracking-widest">Mevcut Kasa (₺)</label>
-            <div className="relative">
-              <Banknote className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
-              <input
-                type="number"
-                min="0"
-                placeholder="0"
-                value={localIsletme.mevcutKasa}
-                onChange={e => setLocalIsletme(s => ({ ...s, mevcutKasa: parseFloat(e.target.value) || 0 }))}
-                className="w-full bg-[#071020]/60 border border-white/10 p-3.5 pl-10 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm text-amber-300 placeholder:text-slate-600"
-              />
+            <div className="relative flex items-center bg-[#071020]/60 border border-white/10 rounded-2xl p-3.5 pl-10">
+              <Banknote className="absolute left-3.5 w-4 h-4 text-slate-500" />
+              <span className={`text-sm font-black ${netBakiye >= 0 ? "text-amber-300" : "text-red-400"}`}>{fmt(netBakiye)}</span>
+              <span className="ml-auto text-[9px] font-black uppercase tracking-widest text-slate-600">Otomatik</span>
             </div>
           </div>
           <div className="space-y-1.5">
             <label className="text-slate-500 text-[10px] font-black uppercase tracking-widest">Günlük Ort. Satış (₺)</label>
-            <div className="relative">
-              <ShoppingCart className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
-              <input
-                type="number"
-                min="0"
-                placeholder="0"
-                value={localIsletme.gunlukSatis}
-                onChange={e => setLocalIsletme(s => ({ ...s, gunlukSatis: parseFloat(e.target.value) || 0 }))}
-                className="w-full bg-[#071020]/60 border border-white/10 p-3.5 pl-10 rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500/40 transition-all text-sm text-emerald-300 placeholder:text-slate-600"
-              />
+            <div className="relative flex items-center bg-[#071020]/60 border border-white/10 rounded-2xl p-3.5 pl-10">
+              <ShoppingCart className="absolute left-3.5 w-4 h-4 text-slate-500" />
+              <span className="text-sm font-black text-emerald-300">{fmt(gunlukOrtSatis)}</span>
+              <span className="ml-auto text-[9px] font-black uppercase tracking-widest text-slate-600">Otomatik</span>
             </div>
           </div>
         </div>

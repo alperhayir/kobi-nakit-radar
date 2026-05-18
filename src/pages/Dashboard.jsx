@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Outlet, NavLink, useLocation } from "react-router-dom";
 import { signOut } from "firebase/auth";
-import { auth } from "./firebase";
+import { auth } from "../firebase";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   TrendingUp, TrendingDown, Wallet, Activity,
@@ -13,10 +13,10 @@ import {
 import BackgroundAnimation from "./BackgroundAnimation";
 import YardimPaneli from "./YardimPaneli";
 import FloatingFinansAsistani from "./FloatingFinansAsistani";
-import logoSvg from "./assets/logo.svg";
-import { subscribeToNakitOlaylari, getIsletmeBilgileri, saveIsletmeBilgileri, ensureUserProfile } from "./services/firestore";
-import { getNakitInsight, isGeminiConfigured } from "./services/gemini";
-import { hesaplaYerelIpucu } from "./services/yerelIpucu";
+import logoSvg from "../assets/logo.svg";
+import { subscribeToNakitOlaylari, getIsletmeBilgileri, saveIsletmeBilgileri, ensureUserProfile } from "../services/firestore";
+import { getNakitInsight, isGeminiConfigured } from "../services/gemini";
+import { hesaplaYerelIpucu } from "../services/yerelIpucu";
 
 const fmt = (n) =>
   new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 }).format(n);

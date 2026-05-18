@@ -6,21 +6,21 @@ import {
   FileText, Wand2, ChevronRight, CheckCircle2,
 } from "lucide-react";
 import { DashboardContext } from "./Dashboard";
-import { hesaplaProjeksiyon, projeksiyonOzeti } from "./services/nakitTahmin";
+import { hesaplaProjeksiyon, projeksiyonOzeti } from "../services/nakitTahmin";
 import {
   getChatResponse,
   getSenaryoAnalizi,
   getTahsilatMesaji,
   parseMetindenOlay,
   isGeminiConfigured,
-} from "./services/gemini";
+} from "../services/gemini";
 import {
   addChatMessage,
   subscribeToChatGecmisi,
   clearChatGecmisi,
   addNakitOlay,
-} from "./services/firestore";
-import { cevapYerelSohbet } from "./services/yerelSohbet";
+} from "../services/firestore";
+import { cevapYerelSohbet } from "../services/yerelSohbet";
 
 const TABS = [
   { id: "sohbet", label: "Sohbet", icon: MessageCircle },
