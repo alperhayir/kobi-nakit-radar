@@ -55,7 +55,7 @@ function LoadingScreen() {
             animate={{ scale: [1, 2.8, 1], opacity: [0.4, 0, 0.4] }}
             transition={{ duration: 1.8, repeat: Infinity, delay: 0.4 }} />
           <div className="relative bg-amber-500/10 border border-amber-500/30 w-24 h-24 rounded-full flex items-center justify-center">
-            <img src={logoSvg} alt="CodeABI" className="w-16 h-16" />
+            <img src={logoSvg} alt="CodeABI" className="w-20 h-20" />
           </div>
         </motion.div>
 
@@ -497,7 +497,7 @@ function App() {
                       <motion.div className="absolute inset-0 bg-amber-500/20 rounded-full" animate={{ scale: [1, 1.8, 1], opacity: [0.4, 0, 0.4] }} transition={{ duration: 3, repeat: Infinity }} />
                       <motion.div className="absolute inset-0 bg-amber-500/10 rounded-full" animate={{ scale: [1, 2.4, 1], opacity: [0.3, 0, 0.3] }} transition={{ duration: 3, repeat: Infinity, delay: 0.5 }} />
                       <div className="relative bg-amber-500/10 border border-amber-500/25 w-16 h-16 rounded-full flex items-center justify-center">
-                        <img src={logoSvg} alt="CodeABI" className="w-11 h-11" />
+                        <img src={logoSvg} alt="CodeABI" className="w-14 h-14" />
                       </div>
                     </div>
                     <div>
