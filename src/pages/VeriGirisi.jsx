@@ -215,81 +215,6 @@ export default function VeriGirisi() {
         </div>
       </div>
 
-      {/* ── d) CSV Yükleme Alanı ── */}
-      <div className="bg-[#0C1829]/80 backdrop-blur border border-white/8 rounded-3xl p-6 space-y-4">
-        <div className="flex items-center gap-2">
-          <Upload className="w-5 h-5 text-amber-400" />
-          <div>
-            <h2 className="font-black text-base tracking-tight">CSV ile Toplu Yükleme</h2>
-            <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest">Dosyanızı sürükleyin veya seçin</p>
-          </div>
-        </div>
-
-        <div
-          onDragOver={e => { e.preventDefault(); setDragOver(true); }}
-          onDragLeave={() => setDragOver(false)}
-          onDrop={e => { e.preventDefault(); setDragOver(false); setCsvDosya(e.dataTransfer.files[0] || null); }}
-          onClick={() => fileRef.current?.click()}
-          className={`border-2 border-dashed rounded-2xl p-10 text-center cursor-pointer transition-all ${
-            dragOver
-              ? "border-amber-500/50 bg-amber-500/5"
-              : csvDosya
-                ? "border-emerald-500/30 bg-emerald-500/5"
-                : "border-white/10 hover:border-white/20 bg-[#071020]/30"
-          }`}
-        >
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".csv"
-            className="hidden"
-            onChange={e => setCsvDosya(e.target.files[0] || null)}
-          />
-          {csvDosya ? (
-            <div className="space-y-2">
-              <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
-              <p className="text-emerald-400 text-sm font-bold">{csvDosya.name}</p>
-              <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest">
-                {(csvDosya.size / 1024).toFixed(1)} KB
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <Upload className="w-8 h-8 text-slate-600 mx-auto" />
-              <p className="text-slate-400 text-sm font-bold">CSV dosyanızı buraya sürükleyin</p>
-              <p className="text-slate-600 text-[10px] font-bold uppercase tracking-widest">veya tıklayarak seçin</p>
-            </div>
-          )}
-        </div>
-
-        {csvDosya && (
-          <div className="space-y-3">
-            <div className="bg-[#071020]/60 border border-white/8 rounded-2xl p-4">
-              <p className="text-slate-500 text-[10px] font-black uppercase tracking-widest mb-3">Önizleme</p>
-              <div className="h-24 flex items-center justify-center text-slate-600 text-xs font-bold">
-                CSV parse edildiğinde veriler burada gösterilecek
-              </div>
-            </div>
-            <div className="flex gap-3">
-              <motion.button
-                whileHover={{ scale: 1.02, boxShadow: "0 0 28px rgba(245,158,11,0.22)" }}
-                whileTap={{ scale: 0.97 }}
-                className="flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-[#06090F] font-black px-5 py-2.5 rounded-2xl text-sm transition-colors"
-              >
-                <CheckCircle2 className="w-4 h-4" /> Onayla
-              </motion.button>
-              <motion.button
-                whileTap={{ scale: 0.97 }}
-                onClick={() => setCsvDosya(null)}
-                className="flex items-center gap-2 bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 font-black px-5 py-2.5 rounded-2xl text-sm transition-colors"
-              >
-                <X className="w-4 h-4" /> İptal
-              </motion.button>
-            </div>
-          </div>
-        )}
-      </div>
-
       {/* ── e) Filtre ve Arama Çubuğu ── */}
       <div className="bg-[#0C1829]/80 backdrop-blur border border-white/8 rounded-3xl p-5">
         <div className="flex flex-col lg:flex-row gap-3">
@@ -353,14 +278,56 @@ export default function VeriGirisi() {
             <h2 className="font-black text-base tracking-tight">Nakit Olayları</h2>
             <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest">{filtrelenmis.length} kayıt listeleniyor</p>
           </div>
-          <motion.button
-            whileHover={{ scale: 1.02, boxShadow: "0 0 28px rgba(245,158,11,0.22)" }}
-            whileTap={{ scale: 0.97 }}
-            onClick={openEkle}
-            className="flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-[#06090F] font-black px-5 py-2.5 rounded-2xl text-sm transition-colors"
-          >
-            <PlusCircle className="w-4 h-4" /> Yeni Olay Ekle
-          </motion.button>
+          <div className="flex items-center gap-2">
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".csv"
+              className="hidden"
+              onChange={e => setCsvDosya(e.target.files[0] || null)}
+            />
+            <AnimatePresence>
+              {csvDosya && (
+                <motion.div
+                  initial={{ opacity: 0, x: 8 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: 8 }}
+                  className="flex items-center gap-2"
+                >
+                  <span className="text-emerald-400 text-xs font-bold max-w-[120px] truncate">{csvDosya.name}</span>
+                  <motion.button
+                    whileTap={{ scale: 0.97 }}
+                    className="flex items-center gap-1.5 bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/30 text-emerald-400 font-black px-3 py-2.5 rounded-2xl text-xs transition-colors"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Onayla
+                  </motion.button>
+                  <motion.button
+                    whileTap={{ scale: 0.97 }}
+                    onClick={() => setCsvDosya(null)}
+                    className="text-slate-500 hover:text-red-400 transition-colors p-2"
+                  >
+                    <X className="w-4 h-4" />
+                  </motion.button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+            <motion.button
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={() => fileRef.current?.click()}
+              className="flex items-center gap-2 bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 font-black px-4 py-2.5 rounded-2xl text-sm transition-colors"
+            >
+              <Upload className="w-4 h-4" /> CSV Yükle
+            </motion.button>
+            <motion.button
+              whileHover={{ scale: 1.02, boxShadow: "0 0 28px rgba(245,158,11,0.22)" }}
+              whileTap={{ scale: 0.97 }}
+              onClick={openEkle}
+              className="flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-[#06090F] font-black px-5 py-2.5 rounded-2xl text-sm transition-colors"
+            >
+              <PlusCircle className="w-4 h-4" /> Yeni Olay Ekle
+            </motion.button>
+          </div>
         </div>
 
         {filtrelenmis.length > 0 ? (
@@ -570,7 +537,7 @@ export default function VeriGirisi() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <label className="text-slate-500 text-[10px] font-black uppercase tracking-widest">Durum</label>
                     <select
@@ -590,17 +557,6 @@ export default function VeriGirisi() {
                       className="w-full bg-[#071020]/60 border border-white/10 p-3.5 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 transition-all text-sm text-slate-300 appearance-none cursor-pointer"
                     >
                       {TEKRARLAMA.map(t => <option key={t} value={t}>{t}</option>)}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="text-slate-500 text-[10px] font-black uppercase tracking-widest">Güven Seviyesi</label>
-                    <select
-                      value={form.guven}
-                      onChange={e => setForm(s => ({ ...s, guven: e.target.value }))}
-                      className="w-full bg-[#071020]/60 border border-white/10 p-3.5 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 transition-all text-sm text-slate-300 appearance-none cursor-pointer"
-                    >
-                      {GUVEN.map(g => <option key={g} value={g}>{g}</option>)}
                     </select>
                   </div>
                 </div>

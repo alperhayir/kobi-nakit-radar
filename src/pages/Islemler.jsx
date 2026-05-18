@@ -119,7 +119,7 @@ export default function Islemler() {
                   <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${isGiris ? "bg-emerald-400" : "bg-red-400"}`} />
                   <div>
                     <p className="text-sm font-bold text-white">{o.baslik}</p>
-                    <p className="text-[10px] text-slate-500 font-bold">{o.tarih} · {o.kategori}</p>
+                    <p className="text-[10px] text-slate-500 font-bold">{o.tarih} · {o.kategori} · {o.tekrarlama || "Yok"}</p>
                   </div>
                 </div>
                 <div className="text-right">
