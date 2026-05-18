@@ -20,11 +20,12 @@ export async function parseNakitExcelFile(file) {
     return { payloads: [], errors: ["Excel dosyasında sayfa bulunamadı."] };
   }
   const sheet = wb.Sheets[sheetName];
+  /* raw: false → Excel’de görünen metin (tarih dahil); saat dilimi / seri sayı kayması azalır */
   const rows = XLSX.utils.sheet_to_json(sheet, {
     header: 1,
     defval: "",
     blankrows: false,
-    raw: true,
+    raw: false,
   });
   if (!Array.isArray(rows) || rows.length === 0) {
     return { payloads: [], errors: ["İlk sayfa boş."] };

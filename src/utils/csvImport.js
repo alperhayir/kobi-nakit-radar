@@ -168,7 +168,10 @@ function parseTutar(raw) {
 }
 
 function parseTarihToYMD(raw) {
-  const s = String(raw || "").trim();
+  let s = String(raw ?? "").trim();
+  if (!s) return "";
+  if (s.includes("T") && /^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  s = s.split(/\s+/)[0];
   if (!s) return "";
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
   const m = s.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})$/);
@@ -230,13 +233,12 @@ function normalizeGuven(raw) {
   return "Yüksek";
 }
 
-/** Excel 1900 tarih sistemi — sadece tarih alanı sayı geldiğinde */
+/** Excel seri numarası → takvim günü (SheetJS / Excel ile uyumlu UTC günü) */
 function excelSerialToYMD(serial) {
   const n = Math.floor(Number(serial));
   if (!Number.isFinite(n) || n < 1 || n > 2958465) return "";
-  const base = Date.UTC(1899, 11, 30);
-  const ms = base + n * 86400000;
-  const d = new Date(ms);
+  const utcDays = n - 25569;
+  const d = new Date(utcDays * 86400000);
   const y = d.getUTCFullYear();
   if (y < 1950 || y > 2100) return "";
   return `${y}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
@@ -262,7 +264,8 @@ function cellToDisplayString(val) {
   if (val == null || val === "") return "";
   if (val instanceof Date) {
     if (Number.isNaN(val.getTime())) return "";
-    return `${val.getFullYear()}-${String(val.getMonth() + 1).padStart(2, "0")}-${String(val.getDate()).padStart(2, "0")}`;
+    const serial = Math.round(val.getTime() / 86400000) + 25569;
+    return excelSerialToYMD(serial);
   }
   if (typeof val === "number" && Number.isFinite(val)) return String(val);
   return String(val).trim();
