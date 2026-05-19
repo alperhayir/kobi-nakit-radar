@@ -328,10 +328,11 @@ function App() {
     } catch (err) {
       isOtpFlow.current = false;
       const code = err?.code;
-      if (code === "auth/email-already-in-use") triggerError("Bu e-posta zaten kayıtlı.");
+      if (code === "auth/email-already-in-use") triggerError("Bu e-posta zaten kayıtlı. Giriş yapmayı deneyin.");
       else if (code === "auth/invalid-email") triggerError("Geçersiz e-posta adresi.");
       else if (code === "auth/weak-password") triggerError("Şifre çok zayıf. En az 6 karakter girin.");
-      else if (code === "auth/invalid-credential") triggerError("E-posta veya şifre hatalı.");
+      else if (code === "auth/invalid-credential") triggerError("E-posta veya şifre hatalı. Daha önce Google ile giriş yaptıysanız, Google butonu ile deneyin.");
+      else if (code === "auth/user-not-found") triggerError("Bu e-posta ile kayıtlı hesap bulunamadı. Kayıt olmayı deneyin.");
       else triggerError("Giriş başarısız. Bilgilerinizi kontrol edin.");
     } finally { setLoading(false); }
   };
