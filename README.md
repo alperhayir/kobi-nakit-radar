@@ -5,11 +5,11 @@
 ### *CodeABI Finans Platformu*
 
 **KOBİ'ler için yapay zeka destekli, gerçek zamanlı nakit akışı takip ve analiz platformu.**  
-Google Gemini 2.0 ile güçlendirilmiş finansal içgörüler, otomatik risk skorlaması ve doğal dil ile işlem kaydı.
+Google Gemini 3.1 Flash Lite ile güçlendirilmiş finansal içgörüler, otomatik risk skorlaması ve doğal dil ile işlem kaydı.
 
 [![Firebase](https://img.shields.io/badge/Firebase-Hosting-FF6F00?logo=firebase&logoColor=white)](https://kobi-nakit-radar-ai.web.app)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev)
-[![Gemini](https://img.shields.io/badge/Google_Gemini-2.0_Flash-4285F4?logo=google&logoColor=white)](https://ai.google.dev)
+[![Gemini](https://img.shields.io/badge/Google_Gemini-3.1_Flash_Lite-4285F4?logo=google&logoColor=white)](https://ai.google.dev)
 [![Tailwind](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 [![License](https://img.shields.io/badge/Lisans-MIT-green)](LICENSE)
 
@@ -168,7 +168,7 @@ Ekranın sağ alt köşesindeki turuncu ✦ butonuyla açılır; 3 güçlü ara�
 | **Firebase Hosting** | Frontend static dosya barındırma |
 | **Firebase Firestore** | Gerçek zamanlı NoSQL veritabanı |
 | **Firebase Auth** | Kullanıcı yönetimi |
-| **Google Gemini 2.0 Flash** | AI analiz motoru |
+| **Google Gemini 3.1 Flash Lite** | AI analiz motoru |
 | **EmailJS** | OTP e-posta gönderimi |
 
 ---
@@ -206,7 +206,7 @@ Ekranın sağ alt köşesindeki turuncu ✦ butonuyla açılır; 3 güçlü ara�
                           │  │   Firebase Admin (JWT verify) │ │
                           │  └──────────────────────────────┘ │
                           │  ┌──────────────────────────────┐ │
-                          │  │     Google Gemini 2.0 Flash   │ │
+                          │  │  Google Gemini 3.1 Flash Lite  │ │
                           │  └──────────────────────────────┘ │
                           └────────────────────────────────────┘
 ```
@@ -409,7 +409,7 @@ CORS_ORIGIN=http://localhost:5173,https://kobi-nakit-radar-ai.web.app
 # ── Google Gemini ────────────────────────────────────────────────────
 # https://aistudio.google.com adresinden alabilirsin
 GEMINI_API_KEY=your_gemini_api_key_here
-GEMINI_MODEL=gemini-2.0-flash
+GEMINI_MODEL=gemini-3.1-flash-lite
 
 # Oran limiti aşılırsa sırayla denenir (virgülle ayrılmış)
 GEMINI_FALLBACK_MODELS=gemini-1.5-flash,gemini-1.5-pro
