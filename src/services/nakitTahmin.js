@@ -29,7 +29,7 @@ function isWeekday(dateStr) {
 /**
  * Tekrarlayan olayları horizon içinde genişletir.
  */
-function expandTekrarlayan(olaylar, baslangic, bitis) {
+export function expandTekrarlayan(olaylar, baslangic, bitis) {
   const expanded = [];
 
   for (const olay of olaylar) {
@@ -40,14 +40,33 @@ function expandTekrarlayan(olaylar, baslangic, bitis) {
 
     expanded.push(olay);
 
-    const stepDays = olay.tekrarlama === "Haftalık" ? 7 : 30;
-    let sonrakiTarih = addDays(olay.tarih, stepDays);
-
-    while (sonrakiTarih <= bitis) {
-      if (sonrakiTarih >= baslangic) {
-        expanded.push({ ...olay, tarih: sonrakiTarih, _tekrarKopya: true });
+    if (olay.tekrarlama === "Haftalık") {
+      let sonrakiTarih = addDays(olay.tarih, 7);
+      while (sonrakiTarih <= bitis) {
+        if (sonrakiTarih >= baslangic) {
+          expanded.push({ ...olay, tarih: sonrakiTarih, _tekrarKopya: true });
+        }
+        sonrakiTarih = addDays(sonrakiTarih, 7);
       }
-      sonrakiTarih = addDays(sonrakiTarih, stepDays);
+    } else {
+      // Aylık: ayın aynı gününü koru (1'inde girdiyse hep 1'inde)
+      const orig = new Date(olay.tarih + "T00:00:00");
+      const origGun = orig.getDate();
+      let ay = orig.getMonth() + 1;
+      let yil = orig.getFullYear();
+
+      while (true) {
+        ay++;
+        if (ay > 12) { ay = 1; yil++; }
+        // Ayın son günü origGun'den küçükse ayın son gününü al
+        const sonGun = new Date(yil, ay, 0).getDate();
+        const gun = Math.min(origGun, sonGun);
+        const sonrakiTarih = `${yil}-${String(ay).padStart(2, "0")}-${String(gun).padStart(2, "0")}`;
+        if (sonrakiTarih > bitis) break;
+        if (sonrakiTarih >= baslangic) {
+          expanded.push({ ...olay, tarih: sonrakiTarih, _tekrarKopya: true });
+        }
+      }
     }
   }
 
@@ -244,7 +263,10 @@ function sum(arr, sel = (x) => x) {
 }
 
 function ayOzetiHesapla(olaylar, yyyymm) {
-  const ayIslem = olaylar.filter((o) => ayKey(o.tarih) === yyyymm);
+  const baslangic = ayBaslangic(yyyymm);
+  const bitis = ayBitis(yyyymm);
+  const expandedOlaylar = expandTekrarlayan(olaylar, baslangic, bitis);
+  const ayIslem = expandedOlaylar.filter((o) => ayKey(o.tarih) === yyyymm);
 
   const gerceklesenGelir = sum(
     ayIslem.filter((o) => o.tip === "giris" && o.durum === "Kesin"),
@@ -402,7 +424,8 @@ function normKategori(s) {
 
 /** Seçili ayda kategori bazlı gerçekleşen / beklenen / tahmini (sohbet için). */
 export function hesaplaKategoriDetaylari(olaylar, aktifAy) {
-  const ayIslem = olaylar
+  const expandedOlaylar = expandTekrarlayan(olaylar, ayBaslangic(aktifAy), ayBitis(aktifAy));
+  const ayIslem = expandedOlaylar
     .filter((o) => ayKey(o.tarih) === aktifAy)
     .map((o) => ({ ...o, tutar: Number(o.tutar) || 0 }));
 
@@ -521,7 +544,10 @@ export function hesaplaFinansBaglami({
     cur = oncekiAyKey(cur);
   }
 
-  const ayIslemleri = olaylar
+  // Tekrarlayan olayları aktif ay aralığı için genişlet
+  const expandedAktifAy = expandTekrarlayan(olaylar, ayBaslangic(aktifAy), ayBitis(aktifAy));
+
+  const ayIslemleri = expandedAktifAy
     .filter((o) => ayKey(o.tarih) === aktifAy)
     .map((o) => ({
       baslik: o.baslik,
@@ -537,12 +563,15 @@ export function hesaplaFinansBaglami({
   const oncekiAyOzeti = ayOzetiHesapla(olaylar, oncekiAy);
   const sonUcAy = sonUcAyKeys.map((k) => ayOzetiHesapla(olaylar, k));
 
-  const beklenenGirisler = olaylar
+  // Beklenen girişler/çıkışları da genişletilmiş veriden al
+  const bugundenSonra = expandTekrarlayan(olaylar, bugun, addDays(bugun, 90));
+
+  const beklenenGirisler = bugundenSonra
     .filter((o) => o.tip === "giris" && o.durum === "Beklenen" && o.tarih >= bugun)
     .slice(0, 10)
     .map((o) => ({ baslik: o.baslik, tutar: o.tutar, tarih: o.tarih, kategori: o.kategori }));
 
-  const beklenenCikislar = olaylar
+  const beklenenCikislar = bugundenSonra
     .filter((o) => o.tip === "cikis" && o.durum === "Beklenen" && o.tarih >= bugun)
     .slice(0, 10)
     .map((o) => ({ baslik: o.baslik, tutar: o.tutar, tarih: o.tarih, kategori: o.kategori }));

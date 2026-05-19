@@ -118,6 +118,7 @@ export default function VeriGirisi() {
   const [arama, setArama] = useState("");
   const [kategoriFiltre, setKategoriFiltre] = useState("");
   const [tipFiltre, setTipFiltre] = useState("");
+  const [tekrarlamaFiltre, setTekrarlamaFiltre] = useState("");
   const [tarihBaslangic, setTarihBaslangic] = useState("");
   const [tarihBitis, setTarihBitis] = useState("");
   const [veriSayfa, setVeriSayfa] = useState(1);
@@ -127,13 +128,14 @@ export default function VeriGirisi() {
     if (arama && !o.baslik?.toLowerCase().includes(arama.toLowerCase())) return false;
     if (kategoriFiltre && o.kategori !== kategoriFiltre) return false;
     if (tipFiltre && o.tip !== tipFiltre) return false;
+    if (tekrarlamaFiltre && (o.tekrarlama || "Yok") !== tekrarlamaFiltre) return false;
     if (tarihBaslangic && o.tarih < tarihBaslangic) return false;
     if (tarihBitis && o.tarih > tarihBitis) return false;
     return true;
   });
 
   // Filtre değişince sayfayı sıfırla
-  useEffect(() => { setVeriSayfa(1); }, [arama, kategoriFiltre, tipFiltre, tarihBaslangic, tarihBitis]);
+  useEffect(() => { setVeriSayfa(1); }, [arama, kategoriFiltre, tipFiltre, tekrarlamaFiltre, tarihBaslangic, tarihBitis]);
 
   const toplamVeriSayfa = Math.max(1, Math.ceil(filtrelenmis.length / VERI_SAYFA_BOYUTU));
   const sayfaVeri = filtrelenmis.slice((veriSayfa - 1) * VERI_SAYFA_BOYUTU, veriSayfa * VERI_SAYFA_BOYUTU);
@@ -288,6 +290,16 @@ export default function VeriGirisi() {
               <option value="">Giriş / Çıkış</option>
               <option value="giris">Giriş</option>
               <option value="cikis">Çıkış</option>
+            </select>
+            <select
+              value={tekrarlamaFiltre}
+              onChange={e => setTekrarlamaFiltre(e.target.value)}
+              className="bg-[#071020]/60 border border-white/10 px-3.5 py-3 rounded-2xl text-sm text-slate-300 outline-none focus:ring-2 focus:ring-amber-500/40 transition-all appearance-none cursor-pointer"
+            >
+              <option value="">Tekrarlama</option>
+              <option value="Yok">Yok</option>
+              <option value="Aylık">Aylık</option>
+              <option value="Haftalık">Haftalık</option>
             </select>
             <div className="flex items-center gap-2">
               <div className="relative">
