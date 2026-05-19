@@ -79,7 +79,10 @@ router.use(requireAuth);
 // ── 1) Nakit Insight ──────────────────────────────────────────────────
 router.post('/nakit-insight', async (req, res) => {
   try {
-    const { totalGelir = 0, totalGider = 0, netBakiye = 0, riskScore = 0, olaylar = [] } = req.body;
+    const {
+      totalGelir = 0, totalGider = 0, netBakiye = 0, riskScore = 0, olaylar = [],
+      insightBaglam = {},
+    } = req.body;
 
     const son10 = [...(olaylar)]
       .sort((a, b) => (b.tarih || '').localeCompare(a.tarih || ''))
@@ -93,6 +96,21 @@ router.post('/nakit-insight', async (req, res) => {
       riskScore,
       olaySayisi: olaylar.length,
       son10Json: JSON.stringify(son10, null, 2),
+      gecikmisAlacakSayisi: Number(insightBaglam.gecikmisAlacakSayisi) || 0,
+      gecikmisAlacakTutar: String(insightBaglam.gecikmisAlacakTutar || '0 ₺'),
+      bugunVadesiGelenSayisi: Number(insightBaglam.bugunVadesiGelenSayisi) || 0,
+      bugunVadesiGelenTutar: String(insightBaglam.bugunVadesiGelenTutar || '0 ₺'),
+      yarinVadesiGelenSayisi: Number(insightBaglam.yarinVadesiGelenSayisi) || 0,
+      yarinVadesiGelenTutar: String(insightBaglam.yarinVadesiGelenTutar || '0 ₺'),
+      projeksiyonMinKasa: insightBaglam.projeksiyonMinKasa ?? null,
+      projeksiyonMinKasaTarih: insightBaglam.projeksiyonMinKasaTarih || null,
+      enYogunGiderKategorisi: insightBaglam.enYogunGiderKategorisi || null,
+      enYogunGiderYuzde: insightBaglam.enYogunGiderYuzde ?? null,
+      mevcutKasa: String(insightBaglam.mevcutKasa || '0 ₺'),
+      beklenenGelirToplam: String(insightBaglam.beklenenGelirToplam || '0 ₺'),
+      beklenenGiderToplam: String(insightBaglam.beklenenGiderToplam || '0 ₺'),
+      gunSaati: String(insightBaglam.gunSaati || 'gunduz'),
+      sonGosterilenMesaj: String(insightBaglam.sonGosterilenMesaj || ''),
     });
 
     const text = await callGemini(prompt, { opKey: 'nakitInsight' });

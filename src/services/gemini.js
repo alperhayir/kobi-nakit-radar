@@ -32,8 +32,8 @@ async function apiPost(path, body) {
 }
 
 // ── 1) Nakit Insight ─────────────────────────────────────────────────
-export async function getNakitInsight({ totalGelir = 0, totalGider = 0, netBakiye = 0, riskScore = 0, olaylar = [] } = {}) {
-  return apiPost("/api/gemini/nakit-insight", { totalGelir, totalGider, netBakiye, riskScore, olaylar });
+export async function getNakitInsight({ totalGelir = 0, totalGider = 0, netBakiye = 0, riskScore = 0, olaylar = [], insightBaglam = {} } = {}) {
+  return apiPost("/api/gemini/nakit-insight", { totalGelir, totalGider, netBakiye, riskScore, olaylar, insightBaglam });
 }
 
 // ── 2) Chatbot ────────────────────────────────────────────────────────
