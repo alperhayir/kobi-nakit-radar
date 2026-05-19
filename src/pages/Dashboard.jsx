@@ -73,11 +73,74 @@ function seviyeStyle(seviye) {
   return                          { icon: AlertTriangle,  color: "text-amber-400"   };
 }
 
+function gunSaatiBelirle() {
+  const h = new Date().getHours();
+  if (h < 11) return "sabah";
+  if (h >= 18) return "aksam";
+  return "gunduz";
+}
+
+function insightBaglamiHazirla(olaylar, isletme, projeksiyon) {
+  const fmtK = (n) =>
+    new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 }).format(Number(n) || 0);
+
+  const bugun = new Date();
+  const bugunStr = `${bugun.getFullYear()}-${String(bugun.getMonth() + 1).padStart(2, "0")}-${String(bugun.getDate()).padStart(2, "0")}`;
+  const yarin = new Date(bugun);
+  yarin.setDate(yarin.getDate() + 1);
+  const yarinStr = `${yarin.getFullYear()}-${String(yarin.getMonth() + 1).padStart(2, "0")}-${String(yarin.getDate()).padStart(2, "0")}`;
+
+  const gecikmisList = olaylar.filter((o) => o.durum === "Gecikmiş" && o.tip === "giris");
+  const gecikmisT = gecikmisList.reduce((s, o) => s + (Number(o.tutar) || 0), 0);
+
+  const bugunVadeli = olaylar.filter((o) => o.tarih === bugunStr && o.durum === "Beklenen");
+  const bugunT = bugunVadeli.reduce((s, o) => s + (Number(o.tutar) || 0), 0);
+
+  const yarinVadeli = olaylar.filter((o) => o.tarih === yarinStr && o.durum === "Beklenen");
+  const yarinT = yarinVadeli.reduce((s, o) => s + (Number(o.tutar) || 0), 0);
+
+  const beklenenGiris = olaylar.filter((o) => o.tip === "giris" && o.durum === "Beklenen" && o.tarih >= bugunStr);
+  const beklenenCikis = olaylar.filter((o) => o.tip === "cikis" && o.durum === "Beklenen" && o.tarih >= bugunStr);
+  const bGelir = beklenenGiris.reduce((s, o) => s + (Number(o.tutar) || 0), 0);
+  const bGider = beklenenCikis.reduce((s, o) => s + (Number(o.tutar) || 0), 0);
+
+  const giderOlaylari = olaylar.filter((o) => o.tip === "cikis");
+  const topGider = giderOlaylari.reduce((s, o) => s + (Number(o.tutar) || 0), 0);
+  const katDagilim = {};
+  giderOlaylari.forEach((o) => { katDagilim[o.kategori || "Diğer"] = (katDagilim[o.kategori || "Diğer"] || 0) + (Number(o.tutar) || 0); });
+  const enYogun = Object.entries(katDagilim).sort((a, b) => b[1] - a[1])[0];
+  const enYogunKat = enYogun ? enYogun[0] : null;
+  const enYogunYuzde = enYogun && topGider > 0 ? Math.round((enYogun[1] / topGider) * 100) : null;
+
+  return {
+    gecikmisAlacakSayisi: gecikmisList.length,
+    gecikmisAlacakTutar: fmtK(gecikmisT),
+    bugunVadesiGelenSayisi: bugunVadeli.length,
+    bugunVadesiGelenTutar: fmtK(bugunT),
+    yarinVadesiGelenSayisi: yarinVadeli.length,
+    yarinVadesiGelenTutar: fmtK(yarinT),
+    projeksiyonMinKasa: projeksiyon?.ozet?.minBakiye != null ? fmtK(projeksiyon.ozet.minBakiye) : null,
+    projeksiyonMinKasaTarih: projeksiyon?.ozet?.minBakiyeTarih || null,
+    enYogunGiderKategorisi: enYogunKat,
+    enYogunGiderYuzde: enYogunYuzde,
+    mevcutKasa: fmtK(isletme?.mevcutKasa || 0),
+    beklenenGelirToplam: fmtK(bGelir),
+    beklenenGiderToplam: fmtK(bGider),
+    gunSaati: gunSaatiBelirle(),
+  };
+}
+
 function AiInsight({ riskScore = 0, totalGelir = 0, totalGider = 0, netBakiye = 0, olaylar = [], isletme = {} }) {
   const [loading, setLoading] = useState(false);
   const [insight, setInsight] = useState(null);
   const [baslik, setBaslik] = useState(null);
   const [aiAktif, setAiAktif] = useState(false);
+  const [sonMesaj, setSonMesaj] = useState("");
+
+  const projeksiyon = React.useMemo(
+    () => hesaplaProjeksiyon(olaylar, isletme?.mevcutKasa || 0, isletme?.gunlukSatis || 0),
+    [olaylar, isletme]
+  );
 
   const yerelIpucuGoster = () => {
     const yerel = hesaplaYerelIpucu({
@@ -104,10 +167,13 @@ function AiInsight({ riskScore = 0, totalGelir = 0, totalGider = 0, netBakiye = 
     }
 
     try {
-      const r = await getNakitInsight({ totalGelir, totalGider, netBakiye, riskScore, olaylar });
+      const baglam = insightBaglamiHazirla(olaylar, isletme, projeksiyon);
+      baglam.sonGosterilenMesaj = sonMesaj;
+      const r = await getNakitInsight({ totalGelir, totalGider, netBakiye, riskScore, olaylar, insightBaglam: baglam });
       const style = seviyeStyle(r.seviye);
       setInsight({ icon: style.icon, color: style.color, text: r.mesaj });
       setBaslik(r.baslik);
+      setSonMesaj(r.mesaj || "");
       setAiAktif(true);
     } catch (e) {
       console.warn("Gemini insight basarisiz, fallback gosteriliyor:", e?.code || e?.message || e);
@@ -120,16 +186,49 @@ function AiInsight({ riskScore = 0, totalGelir = 0, totalGider = 0, netBakiye = 
 
   useEffect(() => { yerelIpucuGoster(); }, [olaylar, isletme, riskScore]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const seviye = insight?.color?.includes("emerald")
+    ? "iyi"
+    : insight?.color?.includes("red")
+    ? "kritik"
+    : "uyari";
+
+  const kartStil = {
+    iyi: {
+      bg: "from-emerald-500/10 via-cyan-500/5 to-transparent",
+      border: "border-emerald-500/25",
+      serit: "bg-emerald-400",
+      glow: "",
+    },
+    uyari: {
+      bg: "from-amber-500/10 via-yellow-500/5 to-transparent",
+      border: "border-amber-500/25",
+      serit: "bg-amber-400",
+      glow: "",
+    },
+    kritik: {
+      bg: "from-rose-500/10 via-orange-500/5 to-transparent",
+      border: "border-rose-500/25",
+      serit: "bg-rose-400",
+      glow: "ring-1 ring-rose-500/20",
+    },
+  }[seviye];
+
   return (
-    <div className="bg-gradient-to-br from-amber-500/8 to-yellow-600/4 border border-amber-500/20 rounded-3xl p-5 space-y-3 bg-[#0C1829]">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 min-w-0">
-          <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
-          <span className="text-[10px] font-black text-amber-400 uppercase tracking-widest truncate">
+    <div className={`relative overflow-hidden bg-gradient-to-br ${kartStil.bg} border ${kartStil.border} rounded-3xl px-6 py-5 bg-[#0C1829] ${kartStil.glow}`}>
+      {/* Sol kenar seviye şeridi */}
+      <div className={`absolute left-0 top-5 bottom-5 w-1 rounded-r-full ${kartStil.serit}`} />
+
+      {/* Üst başlık satırı */}
+      <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className={`p-1.5 rounded-xl ${seviye === "iyi" ? "bg-emerald-500/15 border border-emerald-500/25" : seviye === "kritik" ? "bg-rose-500/15 border border-rose-500/25" : "bg-amber-500/15 border border-amber-500/25"}`}>
+            <Sparkles className={`w-4 h-4 ${seviye === "iyi" ? "text-emerald-400" : seviye === "kritik" ? "text-rose-400" : "text-amber-400"}`} />
+          </div>
+          <span className={`text-[10px] font-black uppercase tracking-widest truncate ${seviye === "iyi" ? "text-emerald-400" : seviye === "kritik" ? "text-rose-400" : "text-amber-400"}`}>
             {baslik || "AI Nakit Analizi"}
           </span>
           {aiAktif && (
-            <span className="text-[9px] font-black text-emerald-400/80 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded-full uppercase tracking-widest">
+            <span className="text-[9px] font-black text-cyan-300 bg-cyan-500/10 border border-cyan-400/25 px-1.5 py-0.5 rounded-full uppercase tracking-widest">
               Gemini
             </span>
           )}
@@ -138,37 +237,59 @@ function AiInsight({ riskScore = 0, totalGelir = 0, totalGider = 0, netBakiye = 
           whileTap={{ scale: 0.88 }}
           onClick={loadInsight}
           disabled={loading}
-          className="text-slate-500 hover:text-amber-400 transition-colors disabled:opacity-40"
+          className={`p-2 rounded-xl transition-all disabled:opacity-40 ${seviye === "iyi" ? "text-emerald-400/60 hover:text-emerald-400 hover:bg-emerald-500/10" : seviye === "kritik" ? "text-rose-400/60 hover:text-rose-400 hover:bg-rose-500/10" : "text-amber-400/60 hover:text-amber-400 hover:bg-amber-500/10"}`}
         >
           <motion.div animate={loading ? { rotate: 360 } : { rotate: 0 }} transition={loading ? { duration: 1, repeat: Infinity, ease: "linear" } : {}}>
-            <RefreshCw className="w-3.5 h-3.5" />
+            <RefreshCw className="w-4 h-4" />
           </motion.div>
         </motion.button>
       </div>
 
+      {/* Mesaj içeriği */}
       <AnimatePresence mode="wait">
         {loading ? (
-          <motion.div key="loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex gap-1.5 py-2">
-            {[0, 1, 2, 3].map((i) => (
+          <motion.div key="loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-2 py-1">
+            {[0, 1, 2].map((i) => (
               <motion.div
                 key={i}
-                className="h-2 bg-amber-500/25 rounded-full"
-                style={{ width: `${[60, 90, 45, 75][i]}%` }}
-                animate={{ opacity: [0.3, 0.8, 0.3] }}
-                transition={{ duration: 1, repeat: Infinity, delay: i * 0.15 }}
+                className={`h-2.5 rounded-full ${seviye === "iyi" ? "bg-emerald-500/20" : seviye === "kritik" ? "bg-rose-500/20" : "bg-amber-500/20"}`}
+                style={{ width: `${[92, 68, 45][i]}%` }}
+                animate={{ opacity: [0.3, 0.7, 0.3] }}
+                transition={{ duration: 1.2, repeat: Infinity, delay: i * 0.2 }}
               />
             ))}
           </motion.div>
         ) : insight ? (
           <motion.div
-            key="insight"
-            initial={{ opacity: 0, y: 8 }}
+            key={`insight-${insight.text?.slice(0, 20)}`}
+            initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
-            className="flex gap-3"
+            className="space-y-3"
           >
-            <insight.icon className={`w-4 h-4 mt-0.5 shrink-0 ${insight.color}`} />
-            <p className="text-slate-300 text-xs leading-relaxed">{insight.text}</p>
+            <div className="flex gap-3.5 items-start">
+              <div className={`p-2 rounded-xl shrink-0 ${seviye === "iyi" ? "bg-emerald-500/10" : seviye === "kritik" ? "bg-rose-500/10" : "bg-amber-500/10"}`}>
+                <insight.icon className={`w-5 h-5 ${insight.color}`} />
+              </div>
+              <motion.p
+                className="text-slate-200 text-sm leading-relaxed font-medium pt-1"
+                initial={{ clipPath: "inset(0 100% 0 0)" }}
+                animate={{ clipPath: "inset(0 0% 0 0)" }}
+                transition={{ duration: 0.5, ease: "easeOut", delay: 0.15 }}
+              >
+                {insight.text}
+              </motion.p>
+            </div>
+
+            {/* Alt bilgi satırı */}
+            <div className="flex items-center justify-between pt-2 border-t border-white/5 ml-14">
+              <span className="text-[9px] text-slate-500/80 font-medium">
+                {new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })} güncellendi
+              </span>
+              <span className={`text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full border ${seviye === "iyi" ? "text-emerald-400 bg-emerald-500/10 border-emerald-500/20" : seviye === "kritik" ? "text-rose-400 bg-rose-500/10 border-rose-500/20" : "text-amber-400 bg-amber-500/10 border-amber-500/20"}`}>
+                {seviye === "iyi" ? "Durum İyi" : seviye === "kritik" ? "Kritik" : "Uyarı"}
+              </span>
+            </div>
           </motion.div>
         ) : null}
       </AnimatePresence>
