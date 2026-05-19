@@ -8,6 +8,7 @@ import {
 } from "recharts";
 import { PieChart as PieIcon, TrendingDown, TrendingUp, Activity, LayoutList, Download, FileSpreadsheet, FileText, X } from "lucide-react";
 import * as XLSX from "xlsx";
+import { expandTekrarlayan } from "../services/nakitTahmin";
 import pdfMake from "pdfmake/build/pdfmake";
 import pdfFonts from "pdfmake/build/vfs_fonts";
 pdfMake.vfs = pdfFonts.vfs;
@@ -65,12 +66,20 @@ export default function KategoriAnaliz() {
   const [activeTab, setActiveTab] = useState("gelir");
   const [activeChart, setActiveChart] = useState("area");
   const [showExport, setShowExport] = useState(false);
+  const [grafikBaslangic, setGrafikBaslangic] = useState("");
+  const [grafikBitis, setGrafikBitis] = useState("");
 
   const { giderData, gelirData, tumData, karsilastirma } = useMemo(() => {
     const giderMap = {};
     const gelirMap = {};
 
-    (olaylar || []).forEach((o) => {
+    const bugun = new Date();
+    const bugunStr = `${bugun.getFullYear()}-${String(bugun.getMonth() + 1).padStart(2, "0")}-${String(bugun.getDate()).padStart(2, "0")}`;
+    const tarihler = (olaylar || []).map((o) => o.tarih).filter(Boolean).sort();
+    const enEski = tarihler[0] || bugunStr;
+    const expanded = expandTekrarlayan(olaylar || [], enEski, bugunStr);
+
+    expanded.forEach((o) => {
       const kat = o.kategori || "Diğer";
       if (o.tip === "cikis") {
         giderMap[kat] = (giderMap[kat] || 0) + (o.tutar || 0);
@@ -247,6 +256,116 @@ export default function KategoriAnaliz() {
       transition={{ duration: 0.22 }}
       className="space-y-6"
     >
+      {/* Nakit Akış Grafiği */}
+      <div className="bg-[#0C1829]/80 backdrop-blur border border-white/8 rounded-3xl p-6 space-y-5">
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <div>
+            <h3 className="font-black text-base tracking-tight flex items-center gap-2">
+              <Activity className="w-5 h-5 text-amber-400" /> Nakit Akış Analizi
+            </h3>
+            <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest mt-0.5">Zaman bazlı gelir &amp; gider</p>
+          </div>
+          <div className="flex bg-[#071020]/60 border border-white/8 p-1 rounded-2xl gap-1">
+            {["area", "bar"].map((t) => (
+              <motion.button
+                key={t}
+                onClick={() => setActiveChart(t)}
+                className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-colors ${
+                  activeChart === t ? "bg-amber-500 text-[#06090F]" : "text-blue-200/50 hover:text-blue-100"
+                }`}
+              >
+                {t === "area" ? "Alan" : "Sütun"}
+              </motion.button>
+            ))}
+          </div>
+        </div>
+
+        {/* Tarih Filtresi */}
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-2">
+            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Başlangıç</label>
+            <input
+              type="date"
+              value={grafikBaslangic}
+              onChange={(e) => setGrafikBaslangic(e.target.value)}
+              className="bg-[#071020]/80 border border-white/10 rounded-xl px-3 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-amber-500/50 transition-colors"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Bitiş</label>
+            <input
+              type="date"
+              value={grafikBitis}
+              onChange={(e) => setGrafikBitis(e.target.value)}
+              className="bg-[#071020]/80 border border-white/10 rounded-xl px-3 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-amber-500/50 transition-colors"
+            />
+          </div>
+          {(grafikBaslangic || grafikBitis) && (
+            <button
+              onClick={() => { setGrafikBaslangic(""); setGrafikBitis(""); }}
+              className="text-[10px] font-bold text-amber-400 hover:text-amber-300 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1.5 rounded-xl transition-colors"
+            >
+              Temizle
+            </button>
+          )}
+        </div>
+
+        <AnimatePresence mode="wait">
+          {(() => {
+            const filteredChartData = (chartData || []).filter((d) => {
+              if (grafikBaslangic && d.tarih < grafikBaslangic) return false;
+              if (grafikBitis && d.tarih > grafikBitis) return false;
+              return true;
+            });
+            return (
+          <motion.div
+            key={activeChart}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            transition={{ duration: 0.25 }}
+            className="h-80"
+          >
+            <ResponsiveContainer width="100%" height={320} minHeight={1}>
+              {activeChart === "area" ? (
+                <AreaChart data={filteredChartData} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+                  <defs>
+                    <linearGradient id="nakitGelirGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#10b981" stopOpacity={0.25} />
+                      <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                    </linearGradient>
+                    <linearGradient id="nakitGiderGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#ef4444" stopOpacity={0.25} />
+                      <stop offset="95%" stopColor="#ef4444" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                  <XAxis dataKey="tarih" tick={{ fill: "#64748b", fontSize: 11, fontWeight: 700 }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fill: "#64748b", fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => `₺${v / 1000}k`} />
+                  <Tooltip content={<CustomNakitTooltip />} />
+                  <Legend formatter={(v) => <span style={{ color: "#94a3b8", fontSize: 11, fontWeight: 700 }}>{v === "gelir" ? "Gelir" : "Gider"}</span>} />
+                  <Area type="monotone" dataKey="gelir" stroke="#10b981" strokeWidth={2.5} fill="url(#nakitGelirGrad)" dot={{ fill: "#10b981", r: 4 }} activeDot={{ r: 6 }} />
+                  <Area type="monotone" dataKey="gider" stroke="#ef4444" strokeWidth={2.5} fill="url(#nakitGiderGrad)" dot={{ fill: "#ef4444", r: 4 }} activeDot={{ r: 6 }} />
+                </AreaChart>
+              ) : (
+                <BarChart data={filteredChartData} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barGap={4}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                  <XAxis dataKey="tarih" tick={{ fill: "#64748b", fontSize: 11, fontWeight: 700 }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fill: "#64748b", fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => `₺${v / 1000}k`} />
+                  <Tooltip content={<CustomNakitTooltip />} />
+                  <Legend formatter={(v) => <span style={{ color: "#94a3b8", fontSize: 11, fontWeight: 700 }}>{v === "gelir" ? "Gelir" : v === "gider" ? "Gider" : "Net"}</span>} />
+                  <Bar dataKey="gelir" fill="#10b981" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="gider" fill="#ef4444" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="net"   fill="#f59e0b" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              )}
+            </ResponsiveContainer>
+          </motion.div>
+            );
+          })()}
+        </AnimatePresence>
+      </div>
+
       {/* Başlık + Sekme + İndir */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
@@ -258,7 +377,6 @@ export default function KategoriAnaliz() {
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          {/* Format seçici */}
           <div className="flex bg-[#071020]/60 border border-white/8 p-1 rounded-2xl gap-1">
             {[
               { id: "gelir",  label: "Gelirler",      icon: TrendingUp,   activeClass: "bg-emerald-500 text-white" },
@@ -277,7 +395,6 @@ export default function KategoriAnaliz() {
             ))}
           </div>
 
-          {/* İndir butonu */}
           <div className="relative">
             <motion.button
               onClick={() => setShowExport((v) => !v)}
@@ -321,76 +438,6 @@ export default function KategoriAnaliz() {
             </AnimatePresence>
           </div>
         </div>
-      </div>
-
-      {/* Nakit Akış Grafiği */}
-      <div className="bg-[#0C1829]/80 backdrop-blur border border-white/8 rounded-3xl p-6 space-y-5">
-        <div className="flex items-center justify-between flex-wrap gap-3">
-          <div>
-            <h3 className="font-black text-base tracking-tight flex items-center gap-2">
-              <Activity className="w-5 h-5 text-amber-400" /> Nakit Akış Analizi
-            </h3>
-            <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest mt-0.5">Zaman bazlı gelir &amp; gider</p>
-          </div>
-          <div className="flex bg-[#071020]/60 border border-white/8 p-1 rounded-2xl gap-1">
-            {["area", "bar"].map((t) => (
-              <motion.button
-                key={t}
-                onClick={() => setActiveChart(t)}
-                className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-colors ${
-                  activeChart === t ? "bg-amber-500 text-[#06090F]" : "text-blue-200/50 hover:text-blue-100"
-                }`}
-              >
-                {t === "area" ? "Alan" : "Sütun"}
-              </motion.button>
-            ))}
-          </div>
-        </div>
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={activeChart}
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            transition={{ duration: 0.25 }}
-            className="h-80"
-          >
-            <ResponsiveContainer width="100%" height={320} minHeight={1}>
-              {activeChart === "area" ? (
-                <AreaChart data={chartData} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-                  <defs>
-                    <linearGradient id="nakitGelirGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#10b981" stopOpacity={0.25} />
-                      <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
-                    </linearGradient>
-                    <linearGradient id="nakitGiderGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#ef4444" stopOpacity={0.25} />
-                      <stop offset="95%" stopColor="#ef4444" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                  <XAxis dataKey="tarih" tick={{ fill: "#64748b", fontSize: 11, fontWeight: 700 }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fill: "#64748b", fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => `₺${v / 1000}k`} />
-                  <Tooltip content={<CustomNakitTooltip />} />
-                  <Legend formatter={(v) => <span style={{ color: "#94a3b8", fontSize: 11, fontWeight: 700 }}>{v === "gelir" ? "Gelir" : "Gider"}</span>} />
-                  <Area type="monotone" dataKey="gelir" stroke="#10b981" strokeWidth={2.5} fill="url(#nakitGelirGrad)" dot={{ fill: "#10b981", r: 4 }} activeDot={{ r: 6 }} />
-                  <Area type="monotone" dataKey="gider" stroke="#ef4444" strokeWidth={2.5} fill="url(#nakitGiderGrad)" dot={{ fill: "#ef4444", r: 4 }} activeDot={{ r: 6 }} />
-                </AreaChart>
-              ) : (
-                <BarChart data={chartData} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barGap={4}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                  <XAxis dataKey="tarih" tick={{ fill: "#64748b", fontSize: 11, fontWeight: 700 }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fill: "#64748b", fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => `₺${v / 1000}k`} />
-                  <Tooltip content={<CustomNakitTooltip />} />
-                  <Legend formatter={(v) => <span style={{ color: "#94a3b8", fontSize: 11, fontWeight: 700 }}>{v === "gelir" ? "Gelir" : v === "gider" ? "Gider" : "Net"}</span>} />
-                  <Bar dataKey="gelir" fill="#10b981" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="gider" fill="#ef4444" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="net"   fill="#f59e0b" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              )}
-            </ResponsiveContainer>
-          </motion.div>
-        </AnimatePresence>
       </div>
 
       {/* Pasta + Liste */}

@@ -13,13 +13,14 @@ import {
 } from "lucide-react";
 import BackgroundAnimation from "./BackgroundAnimation";
 import YardimPaneli from "./YardimPaneli";
+import BildirimPaneli from "../components/BildirimPaneli";
 import FloatingFinansAsistani from "./FloatingFinansAsistani";
-import logoSvg from "../assets/logo.svg";
+import logo from "../assets/logo.png";
 import { subscribeToNakitOlaylari, getIsletmeBilgileri, saveIsletmeBilgileri, ensureUserProfile } from "../services/firestore";
 import { getNakitInsight, getGenelDurumAnaliz, isGeminiConfigured } from "../services/gemini";
 import { hesaplaYerelIpucu } from "../services/yerelIpucu";
 import { hesaplaYerelGenelDurum } from "../services/yerelGenelDurumAnaliz";
-import { hesaplaProjeksiyon, hesaplaFinansBaglami, hesaplaIsletmeOtomatik } from "../services/nakitTahmin";
+import { hesaplaProjeksiyon, hesaplaFinansBaglami, hesaplaIsletmeOtomatik, expandTekrarlayan } from "../services/nakitTahmin";
 
 const fmt = (n) =>
   new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 }).format(n);
@@ -1110,20 +1111,29 @@ export default function Dashboard({ user }) {
     return () => clearTimeout(timer);
   }, [olaylar, yukleniyor, user.uid, isletme.mevcutKasa, isletme.gunlukSatis]);
 
-  const chartData = olaylar.reduce((acc, o) => {
-    const existing = acc.find(d => d.tarih === o.tarih);
-    if (existing) {
-      if (o.tip === "giris") existing.gelir += o.tutar || 0;
-      else existing.gider += o.tutar || 0;
-    } else {
-      acc.push({
-        tarih: o.tarih,
-        gelir: o.tip === "giris" ? (o.tutar || 0) : 0,
-        gider: o.tip === "cikis" ? (o.tutar || 0) : 0,
-      });
-    }
-    return acc;
-  }, []).map(d => ({ ...d, net: d.gelir - d.gider }));
+  const chartData = React.useMemo(() => {
+    const bugun = new Date();
+    const bugunStr = `${bugun.getFullYear()}-${String(bugun.getMonth() + 1).padStart(2, "0")}-${String(bugun.getDate()).padStart(2, "0")}`;
+    const tarihler = olaylar.map((o) => o.tarih).filter(Boolean).sort();
+    const enEski = tarihler[0] || bugunStr;
+    const expanded = expandTekrarlayan(olaylar, enEski, bugunStr);
+
+    return expanded.reduce((acc, o) => {
+      if (!o.tarih) return acc;
+      const existing = acc.find(d => d.tarih === o.tarih);
+      if (existing) {
+        if (o.tip === "giris") existing.gelir += o.tutar || 0;
+        else existing.gider += o.tutar || 0;
+      } else {
+        acc.push({
+          tarih: o.tarih,
+          gelir: o.tip === "giris" ? (o.tutar || 0) : 0,
+          gider: o.tip === "cikis" ? (o.tutar || 0) : 0,
+        });
+      }
+      return acc;
+    }, []).map(d => ({ ...d, net: d.gelir - d.gider })).sort((a, b) => a.tarih.localeCompare(b.tarih));
+  }, [olaylar]);
 
   const avatarChar = (user.displayName || user.email || "?")[0].toUpperCase();
   const activeTabId = TABS.find(t => t.path === location.pathname)?.id || "ana";
@@ -1161,18 +1171,17 @@ export default function Dashboard({ user }) {
 
         {/* ── Header ── */}
         <header className="relative border-b border-white/8 backdrop-blur-xl bg-[#0A1628]/80 sticky top-0 z-20">
-          <div className="max-w-6xl mx-auto px-6">
-            <div className="flex items-center justify-between py-3">
-              <div className="flex items-center gap-6">
-                <NavLink to="/" className="flex items-center gap-3 shrink-0 hover:opacity-80 transition-opacity">
-                  <img src={logoSvg} alt="CodeABI" className="h-14 w-14" />
-                  <div>
-                    <span className="font-black text-sm tracking-tighter">CodeABI</span>
-                    <span className="text-blue-300/50 text-[10px] font-bold uppercase tracking-widest block -mt-0.5">FİNANS PLATFORMU</span>
-                  </div>
-                </NavLink>
+          <div className="max-w-6xl mx-auto px-4 sm:px-6">
+            <div className="flex items-center gap-3 lg:gap-4 py-3 min-w-0">
+              <NavLink to="/" className="flex items-center gap-2 sm:gap-3 shrink-0 hover:opacity-80 transition-opacity">
+                <img src={logo} alt="CodeABI" className="h-12 w-12 sm:h-14 sm:w-14 shrink-0 object-contain" />
+                <div className="leading-tight hidden sm:block">
+                  <span className="text-blue-300/50 text-[10px] font-bold uppercase tracking-widest block">FİNANS PLATFORMU</span>
+                  <span className="font-black text-sm tracking-tighter block -mt-0.5">CodeABI</span>
+                </div>
+              </NavLink>
 
-                <nav className="hidden sm:flex items-end gap-0 h-full">
+              <nav className="hidden md:flex items-center gap-0 min-w-0">
                   {TABS.map((tab) => {
                     const Icon = tab.icon;
                     const isActive = activeTabId === tab.id;
@@ -1180,11 +1189,11 @@ export default function Dashboard({ user }) {
                       <NavLink
                         key={tab.id}
                         to={tab.path}
-                        className={`relative flex items-center gap-1.5 px-4 py-3.5 text-[11px] font-black uppercase tracking-widest transition-colors ${
+                        className={`relative flex items-center gap-1.5 px-2.5 lg:px-3 py-3.5 text-[11px] font-black uppercase tracking-wide whitespace-nowrap shrink-0 transition-colors ${
                           isActive ? "text-amber-400" : "text-blue-200/40 hover:text-blue-100"
                         }`}
                       >
-                        <Icon className="w-3.5 h-3.5" />
+                        <Icon className="w-3.5 h-3.5 shrink-0" />
                         {tab.label}
                         {isActive && (
                           <motion.div
@@ -1195,41 +1204,40 @@ export default function Dashboard({ user }) {
                         )}
                       </NavLink>
                     );
-                  })}
-                </nav>
-              </div>
+                })}
+              </nav>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0 ml-auto">
+                <BildirimPaneli olaylar={olaylar} uid={user?.uid} />
                 <motion.button
                   whileHover={{ scale: 1.03 }}
                   whileTap={{ scale: 0.95 }}
                   onClick={() => setYardimAcik(true)}
-                  className="flex items-center gap-1.5 text-slate-500 hover:text-amber-400 bg-white/5 hover:bg-amber-500/10 border border-white/10 hover:border-amber-500/20 px-3 py-2 rounded-2xl transition-all"
+                  className="flex items-center gap-1.5 text-slate-500 hover:text-amber-400 bg-white/5 hover:bg-amber-500/10 border border-white/10 hover:border-amber-500/20 px-3 py-2 rounded-2xl transition-all whitespace-nowrap shrink-0"
                   title="Yardım"
                 >
-                  <HelpCircle className="w-4 h-4" />
-                  <span className="hidden sm:block text-[10px] font-black uppercase tracking-widest">Yardım</span>
+                  <HelpCircle className="w-4 h-4 shrink-0" />
+                  <span className="hidden lg:inline text-[10px] font-black uppercase tracking-wide">Yardım</span>
                 </motion.button>
                 <motion.button
                   whileHover={{ scale: 1.03 }}
                   whileTap={{ scale: 0.95 }}
                   onClick={() => setProfilAcik(true)}
-                  className="flex items-center gap-2.5 bg-white/5 hover:bg-white/10 border border-white/10 px-3 py-2 rounded-2xl transition-colors"
+                  className="flex items-center gap-2 bg-white/5 hover:bg-white/10 border border-white/10 px-2 sm:px-3 py-2 rounded-2xl transition-colors min-w-0 max-w-[min(100%,280px)]"
                 >
-                  <div className="w-7 h-7 rounded-full bg-amber-500/15 border border-amber-500/30 flex items-center justify-center font-black text-amber-300 text-xs">
+                  <div className="w-7 h-7 rounded-full bg-amber-500/15 border border-amber-500/30 flex items-center justify-center font-black text-amber-300 text-xs shrink-0">
                     {avatarChar}
                   </div>
-                  <div className="hidden sm:block text-left">
-                    <p className="text-xs font-bold text-white leading-tight">{user.displayName || "Kullanıcı"}</p>
-                    <p className="text-[10px] text-blue-200/50 leading-tight">{user.email}</p>
-                  </div>
-                  <User className="w-3.5 h-3.5 text-slate-500 hidden sm:block" />
+                  <span className="hidden md:block text-xs font-bold text-white whitespace-nowrap truncate min-w-0">
+                    {user.displayName || "Kullanıcı"}
+                  </span>
+                  <User className="w-3.5 h-3.5 text-slate-500 shrink-0 hidden md:block" />
                 </motion.button>
               </div>
             </div>
 
-            {/* Mobil tabs */}
-            <div className="flex sm:hidden gap-0 overflow-x-auto pb-0">
+            {/* Mobil / tablet tabs */}
+            <div className="flex md:hidden gap-0 overflow-x-auto pb-0 scrollbar-none">
               {TABS.map((tab) => {
                 const Icon = tab.icon;
                 const isActive = activeTabId === tab.id;
