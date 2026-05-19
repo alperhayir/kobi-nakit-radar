@@ -477,6 +477,16 @@ Bu proje **MIT Lisansı** altında dağıtılmaktadır.
 
 <div align="center">
 
+## 👥 Ekip
+
+| | İsim |
+|---|---|
+| 👨‍💻 | **Batuhan Düzgün** |
+| 👨‍💻 | **Alper Hayır** |
+| 👨‍💻 | **İlyas Meral** |
+
+---
+
 **CodeABI Finans Platformu**  
 Sorularınız için: [codeabii2026@gmail.com](mailto:codeabii2026@gmail.com)
 
