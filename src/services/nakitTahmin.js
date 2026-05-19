@@ -314,6 +314,47 @@ function ayOzetiHesapla(olaylar, yyyymm) {
   };
 }
 
+/** Bugünkü (YYYY-MM-DD) gelir/gider özeti */
+function gunOzetiHesapla(olaylar, bugun) {
+  const gunIslem = olaylar.filter((o) => o.tarih === bugun);
+
+  const bugunkuGerceklesenGelir = sum(
+    gunIslem.filter((o) => o.tip === "giris" && o.durum === "Kesin"),
+    (o) => o.tutar
+  );
+  const bugunkuBeklenenGelir = sum(
+    gunIslem.filter((o) => o.tip === "giris" && o.durum === "Beklenen"),
+    (o) => o.tutar
+  );
+  const bugunkuGecikmisGelir = sum(
+    gunIslem.filter((o) => o.tip === "giris" && o.durum === "Gecikmiş"),
+    (o) => o.tutar
+  );
+  const bugunkuGerceklesenGider = sum(
+    gunIslem.filter((o) => o.tip === "cikis" && o.durum === "Kesin"),
+    (o) => o.tutar
+  );
+  const bugunkuBeklenenGider = sum(
+    gunIslem.filter((o) => o.tip === "cikis" && o.durum === "Beklenen"),
+    (o) => o.tutar
+  );
+
+  const bugunkuToplamGelir =
+    bugunkuGerceklesenGelir + bugunkuBeklenenGelir + bugunkuGecikmisGelir;
+
+  return {
+    tarih: bugun,
+    bugunkuGerceklesenGelir,
+    bugunkuBeklenenGelir,
+    bugunkuGecikmisGelir,
+    bugunkuToplamGelir,
+    bugunkuGerceklesenGider,
+    bugunkuBeklenenGider,
+    bugunNet: bugunkuGerceklesenGelir - bugunkuGerceklesenGider,
+    islemSayisi: gunIslem.length,
+  };
+}
+
 function riskliIslemleri(olaylar, bugun) {
   return olaylar
     .filter((o) => {
@@ -333,6 +374,131 @@ function riskliIslemleri(olaylar, bugun) {
       kategori: o.kategori,
       tarih: o.tarih,
     }));
+}
+
+/**
+ * İşlemlerden otomatik kasa ve günlük ortalama satış (Veri Girişi ile aynı mantık).
+ */
+export function hesaplaIsletmeOtomatik(olaylar = []) {
+  const totalGelir = olaylar
+    .filter((o) => o.tip === "giris")
+    .reduce((s, o) => s + (Number(o.tutar) || 0), 0);
+  const totalGider = olaylar
+    .filter((o) => o.tip === "cikis")
+    .reduce((s, o) => s + (Number(o.tutar) || 0), 0);
+  const mevcutKasa = totalGelir - totalGider;
+  const gunSayisi = new Set(
+    olaylar.filter((o) => o.tip === "giris" && o.tarih).map((o) => o.tarih)
+  ).size;
+  const gunlukSatis = gunSayisi > 0 ? Math.round(totalGelir / gunSayisi) : 0;
+  return { mevcutKasa, gunlukSatis };
+}
+
+const STANDART_KATEGORILER = ["Kira", "Maaş", "Tedarikçi", "Satış", "Fatura", "Diğer"];
+
+function normKategori(s) {
+  return String(s || "").trim().toLocaleLowerCase("tr-TR");
+}
+
+/** Seçili ayda kategori bazlı gerçekleşen / beklenen / tahmini (sohbet için). */
+export function hesaplaKategoriDetaylari(olaylar, aktifAy) {
+  const ayIslem = olaylar
+    .filter((o) => ayKey(o.tarih) === aktifAy)
+    .map((o) => ({ ...o, tutar: Number(o.tutar) || 0 }));
+
+  const kategoriler = new Set(STANDART_KATEGORILER);
+  for (const o of ayIslem) {
+    if (o.kategori) kategoriler.add(o.kategori);
+  }
+
+  const detay = {};
+  for (const kategori of kategoriler) {
+    const filtre = ayIslem.filter((o) => normKategori(o.kategori) === normKategori(kategori));
+    if (filtre.length === 0) {
+      detay[kategori] = { kayitVar: false, islemSayisi: 0 };
+      continue;
+    }
+    const toplam = (pred) => filtre.filter(pred).reduce((s, o) => s + o.tutar, 0);
+    const gerceklesenGider = toplam((o) => o.tip === "cikis" && o.durum === "Kesin");
+    const beklenenGider = toplam((o) => o.tip === "cikis" && o.durum === "Beklenen");
+    const gecikmisGider = toplam((o) => o.tip === "cikis" && o.durum === "Gecikmiş");
+    const gerceklesenGelir = toplam((o) => o.tip === "giris" && o.durum === "Kesin");
+    const beklenenGelir = toplam((o) => o.tip === "giris" && o.durum === "Beklenen");
+    const gecikmisGelir = toplam((o) => o.tip === "giris" && o.durum === "Gecikmiş");
+    detay[kategori] = {
+      kayitVar: true,
+      islemSayisi: filtre.length,
+      gerceklesenGider,
+      beklenenGider,
+      toplamGiderTahmini: gerceklesenGider + beklenenGider + gecikmisGider,
+      gerceklesenGelir,
+      beklenenGelir,
+      toplamGelirTahmini: gerceklesenGelir + beklenenGelir + gecikmisGelir,
+    };
+  }
+  return detay;
+}
+
+/** Her kategori için gerçekleşen / beklenen / tahmini blokları («detay» modu). */
+export function hesaplaKategoriDetayBloklari(kategoriDetaylari = {}) {
+  const bloklar = [];
+  for (const [kategori, d] of Object.entries(kategoriDetaylari)) {
+    if (!d?.kayitVar) continue;
+    const hasGelir =
+      d.gerceklesenGelir > 0 || d.beklenenGelir > 0 || d.toplamGelirTahmini > 0;
+    const hasGider =
+      d.gerceklesenGider > 0 || d.beklenenGider > 0 || d.toplamGiderTahmini > 0;
+    if (hasGelir) {
+      bloklar.push({
+        kategori,
+        tip: "gelir",
+        gerceklesen: d.gerceklesenGelir,
+        beklenen: d.beklenenGelir,
+        tahmini: d.toplamGelirTahmini,
+      });
+    }
+    if (hasGider) {
+      bloklar.push({
+        kategori,
+        tip: "gider",
+        gerceklesen: d.gerceklesenGider,
+        beklenen: d.beklenenGider,
+        tahmini: d.toplamGiderTahmini,
+      });
+    }
+  }
+  return bloklar.sort((a, b) => b.gerceklesen + b.beklenen - (a.gerceklesen + a.beklenen));
+}
+
+/** En yüksek gelir/gider kategorileri (sıralı). */
+export function hesaplaKategoriSiralama(finansalOzet = {}) {
+  const giderSirali = [...(finansalOzet.giderKategorileri || [])].sort(
+    (a, b) => (b.tutar || 0) - (a.tutar || 0)
+  );
+  const gelirSirali = [...(finansalOzet.gelirKategorileri || [])].sort(
+    (a, b) => (b.tutar || 0) - (a.tutar || 0)
+  );
+  return {
+    enYuksekGider: giderSirali[0] || null,
+    enYuksekGelir: gelirSirali[0] || null,
+    giderSirali,
+    gelirSirali,
+  };
+}
+
+/** Bu ay gerçekleşen gelir/gider kategori satırları (liste özeti için). */
+export function hesaplaKategoriListeOzeti(kategoriDetaylari = {}) {
+  const satirlar = [];
+  for (const [kategori, d] of Object.entries(kategoriDetaylari)) {
+    if (!d?.kayitVar) continue;
+    if (d.gerceklesenGelir > 0) {
+      satirlar.push({ kategori, tip: "gelir", tutar: d.gerceklesenGelir });
+    }
+    if (d.gerceklesenGider > 0) {
+      satirlar.push({ kategori, tip: "gider", tutar: d.gerceklesenGider });
+    }
+  }
+  return satirlar.sort((a, b) => b.tutar - a.tutar);
 }
 
 /**
@@ -381,13 +547,25 @@ export function hesaplaFinansBaglami({
     .slice(0, 10)
     .map((o) => ({ baslik: o.baslik, tutar: o.tutar, tarih: o.tarih, kategori: o.kategori }));
 
+  const { mevcutKasa, gunlukSatis } = hesaplaIsletmeOtomatik(olaylar);
+  const bugunOzeti = gunOzetiHesapla(olaylar, bugun);
+  const kategoriDetaylari = hesaplaKategoriDetaylari(olaylar, aktifAy);
+  const kategoriListeOzeti = hesaplaKategoriListeOzeti(kategoriDetaylari);
+  const kategoriDetayBloklari = hesaplaKategoriDetayBloklari(kategoriDetaylari);
+  const kategoriSiralama = hesaplaKategoriSiralama(finansalOzet);
+
   return {
     seciliAy: aktifAy,
     bugun,
+    bugunOzeti,
+    kategoriDetaylari,
+    kategoriListeOzeti,
+    kategoriDetayBloklari,
+    kategoriSiralama,
     isletme: {
       isletmeAdi: isletme?.isletmeAdi || "",
-      mevcutKasa: Number(isletme?.mevcutKasa) || 0,
-      gunlukSatis: Number(isletme?.gunlukSatis) || 0,
+      mevcutKasa,
+      gunlukSatis,
     },
     finansalOzet,
     kategoriOzeti: {
@@ -404,7 +582,9 @@ export function hesaplaFinansBaglami({
       sonUcAy,
     },
     ozetTablosu: {
-      mevcutKasa: Number(isletme?.mevcutKasa) || 0,
+      mevcutKasa,
+      bugunkuGelir: bugunOzeti.bugunkuGerceklesenGelir,
+      bugunkuToplamGelir: bugunOzeti.bugunkuToplamGelir,
       seciliAyNetNakit: finansalOzet.netNakit,
       seciliAyTahminiNet: finansalOzet.netNakitTahmini,
       riskSkoru: finansalOzet.riskSkoru,
@@ -412,6 +592,140 @@ export function hesaplaFinansBaglami({
       toplamIslemSayisi: olaylar.length,
     },
     ayinIslemleri: ayIslemleri.slice(0, 200),
+  };
+}
+
+/**
+ * Senaryo sekmesi /api/gemini/senaryo için bağlam (prompt JSON alanlarıyla uyumlu).
+ */
+export function hesaplaSenaryoBaglami({
+  olaylar = [],
+  isletme = {},
+  senaryoOverrides = {},
+  senaryoAciklamasi = "",
+  bugun = toDateStr(new Date()),
+} = {}) {
+  const otomatik = hesaplaIsletmeOtomatik(olaylar);
+  const mevcutKasa = Number(isletme?.mevcutKasa) || otomatik.mevcutKasa;
+  const gunlukSatis = Number(isletme?.gunlukSatis) || otomatik.gunlukSatis;
+  const isletmeEfektif = { ...isletme, mevcutKasa, gunlukSatis };
+
+  const finans = hesaplaFinansBaglami({ olaylar, isletme: isletmeEfektif, bugun });
+  const mevcutProjeksiyon = hesaplaProjeksiyon(olaylar, mevcutKasa, gunlukSatis, { bugun });
+  const senaryoProjeksiyon = hesaplaProjeksiyon(olaylar, mevcutKasa, gunlukSatis, {
+    bugun,
+    senaryoOverrides,
+  });
+
+  const bitis30 = addDays(bugun, 30);
+  const yaklasanKayitlar = olaylar
+    .filter(
+      (o) =>
+        o.tarih >= bugun &&
+        o.tarih <= bitis30 &&
+        (o.durum === "Beklenen" || o.durum === "Kesin")
+    )
+    .map((o) => ({
+      baslik: o.baslik,
+      tutar: Number(o.tutar) || 0,
+      tip: o.tip,
+      durum: o.durum,
+      kategori: o.kategori,
+      tarih: o.tarih,
+    }))
+    .sort((a, b) => a.tarih.localeCompare(b.tarih) || b.tutar - a.tutar)
+    .slice(0, 15);
+
+  const gecikmisAlacaklar = olaylar
+    .filter((o) => o.tip === "giris" && o.durum === "Gecikmiş")
+    .map((o) => ({
+      baslik: o.baslik,
+      tutar: Number(o.tutar) || 0,
+      tarih: o.tarih,
+      kategori: o.kategori,
+      guven: o.guven,
+    }))
+    .sort((a, b) => b.tutar - a.tutar)
+    .slice(0, 10);
+
+  const beklenenTahsilatlar = olaylar
+    .filter((o) => o.tip === "giris" && o.durum === "Beklenen" && o.tarih >= bugun)
+    .map((o) => ({
+      baslik: o.baslik,
+      tutar: Number(o.tutar) || 0,
+      tarih: o.tarih,
+      kategori: o.kategori,
+      guven: o.guven,
+    }))
+    .sort((a, b) => a.tarih.localeCompare(b.tarih))
+    .slice(0, 10);
+
+  const senaryoVar =
+    Boolean(senaryoAciklamasi?.trim()) ||
+    Number(senaryoOverrides?.tedarikciErteleGun) > 0 ||
+    Number(senaryoOverrides?.tahsilatIndirYuzde) > 0;
+
+  const mo = mevcutProjeksiyon.ozet;
+  const so = senaryoProjeksiyon.ozet;
+
+  return {
+    isletmeBaglami: {
+      isletmeAdi: isletmeEfektif.isletmeAdi || "",
+      mevcutKasa,
+      gunlukSatis,
+      seciliAy: finans.seciliAy,
+      riskSkoru: finans.finansalOzet?.riskSkoru,
+      riskSeviyesi: finans.finansalOzet?.riskSeviyesi,
+      toplamIslemSayisi: finans.ozetTablosu?.toplamIslemSayisi,
+    },
+    nakitAkisiOzeti: {
+      seciliAy: finans.seciliAy,
+      finansalOzet: finans.finansalOzet,
+      ozetTablosu: finans.ozetTablosu,
+      bugunOzeti: finans.bugunOzeti,
+      projeksiyon30Gun: mo,
+    },
+    yaklasanIslemler: {
+      onumuzdeki30Gun: yaklasanKayitlar,
+      beklenenGirisler: finans.nakitAkisi?.beklenenGirisler || [],
+      beklenenCikislar: finans.nakitAkisi?.beklenenCikislar || [],
+      riskliIslemler: finans.nakitAkisi?.riskliIslemler || [],
+    },
+    tahsilatlar: {
+      gecikmisAlacaklar,
+      beklenenTahsilatlar,
+      toplamGecikmisTutar: gecikmisAlacaklar.reduce((s, o) => s + o.tutar, 0),
+      toplamBeklenenTutar: beklenenTahsilatlar.reduce((s, o) => s + o.tutar, 0),
+    },
+    hesaplananSenaryoSonucu: senaryoVar
+      ? {
+          senaryoAciklamasi: senaryoAciklamasi || null,
+          senaryoOverrides,
+          onceki: {
+            minBakiye: mo.minBakiye,
+            minBakiyeTarih: mo.minBakiyeTarih,
+            sonBakiye: mo.sonBakiye,
+            riskliGunSayisi: mo.riskliGunSayisi,
+            toplamBeklenenGiris: mo.toplamBeklenenGiris,
+            toplamKesinCikis: mo.toplamKesinCikis,
+            toplamGecikmisAlacak: mo.toplamGecikmisAlacak,
+          },
+          senaryoSonrasi: {
+            minBakiye: so.minBakiye,
+            minBakiyeTarih: so.minBakiyeTarih,
+            sonBakiye: so.sonBakiye,
+            riskliGunSayisi: so.riskliGunSayisi,
+            toplamBeklenenGiris: so.toplamBeklenenGiris,
+            toplamKesinCikis: so.toplamKesinCikis,
+            toplamGecikmisAlacak: so.toplamGecikmisAlacak,
+          },
+          fark: {
+            minBakiye: so.minBakiye - mo.minBakiye,
+            sonBakiye: so.sonBakiye - mo.sonBakiye,
+            riskliGunSayisi: so.riskliGunSayisi - mo.riskliGunSayisi,
+          },
+        }
+      : null,
   };
 }
 
