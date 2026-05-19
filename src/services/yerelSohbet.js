@@ -1,7 +1,7 @@
 /**
  * Gemini olmadan veya hata durumunda temel sohbet cevapları (0 API).
  */
-export function cevapYerelSohbet(soru, projeksiyon) {
+export function cevapYerelSohbet(soru, projeksiyon, bugunOzeti = null) {
   const s = String(soru || "").toLocaleLowerCase("tr-TR");
   const { ozet } = projeksiyon || {};
   if (!ozet) {
@@ -28,7 +28,19 @@ export function cevapYerelSohbet(soru, projeksiyon) {
   }
 
   if (/nakit|durum|kasa|özet|ozet/.test(s)) {
-    return `Mevcut kasa projeksiyonu: 30 gün sonunda ${fmt(ozet.sonBakiye)}, en düşük ${fmt(ozet.minBakiye)} (${ozet.minBakiyeTarih}). Geciken alacak: ${fmt(ozet.toplamGecikmisAlacak)}.`;
+    const bugunSatir =
+      bugunOzeti != null
+        ? `• Bugünkü gelir: ${fmt(bugunOzeti.bugunkuGerceklesenGelir)}\n`
+        : "";
+    return (
+      `Güncel nakit durumunuz:\n\n` +
+      `NAKİT ÖZETİ\n` +
+      `• 30 gün sonu kasa: ${fmt(ozet.sonBakiye)}\n` +
+      `• En düşük kasa: ${fmt(ozet.minBakiye)} (${ozet.minBakiyeTarih})\n` +
+      bugunSatir +
+      `• Geciken alacak: ${fmt(ozet.toplamGecikmisAlacak)}\n\n` +
+      `İpucu: "En riskli hafta hangisi?"`
+    );
   }
 
   return `Nakit motoru özeti: minimum kasa ${fmt(ozet.minBakiye)} (${ozet.minBakiyeTarih}), 30 gün sonu ${fmt(ozet.sonBakiye)}. Daha detaylı yorum için Gemini bağlantısını kontrol edin veya yenile butonuna basın.`;

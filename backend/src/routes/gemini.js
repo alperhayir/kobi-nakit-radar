@@ -45,13 +45,16 @@ function safeParseJson(text) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function callGemini(prompt, { temperature = 0.4, opKey = 'default', timeoutMs = 35000 } = {}) {
+async function callGemini(prompt, { temperature = 0.4, opKey = 'default', timeoutMs = 35000, maxOutputTokens = 2048 } = {}) {
   const client = getClient();
   let lastErr = null;
 
   for (const model of modelCandidates) {
     try {
-      const genModel = client.getGenerativeModel({ model, generationConfig: { temperature } });
+      const genModel = client.getGenerativeModel({
+        model,
+        generationConfig: { temperature, maxOutputTokens },
+      });
       const result = await Promise.race([
         genModel.generateContent(prompt),
         new Promise((_, rej) => setTimeout(() => rej(new Error('Zaman aşımı')), timeoutMs)),
@@ -136,7 +139,7 @@ router.post('/chat', async (req, res) => {
     if (!soru) return res.status(400).json({ error: 'soru alanı gereklidir.' });
 
     const prompt = buildChatPrompt({ hesaplamaMotoruSonuclari, chatHistory, soru });
-    const text = await callGemini(prompt, { opKey: 'chat', temperature: 0.5, timeoutMs: 30000 });
+    const text = await callGemini(prompt, { opKey: 'chat', temperature: 0.35, timeoutMs: 45000, maxOutputTokens: 4096 });
     return res.json({ text: text || 'Yanıt alınamadı.' });
   } catch (e) {
     console.error('[/gemini/chat]', e.message);
@@ -147,15 +150,43 @@ router.post('/chat', async (req, res) => {
 // ── 3) Senaryo Analizi ────────────────────────────────────────────────
 router.post('/senaryo', async (req, res) => {
   try {
-    const { senaryoAciklamasi, projeksiyonJson, yeniProjeksiyonJson } = req.body;
-    const prompt = buildSenaryoPrompt({ senaryoAciklamasi, projeksiyonJson, yeniProjeksiyonJson });
-    const text = await callGemini(prompt, { opKey: 'senaryo' });
+    const {
+      senaryoAciklamasi,
+      isletmeBaglami,
+      nakitAkisiOzeti,
+      yaklasanIslemler,
+      tahsilatlar,
+      hesaplananSenaryoSonucu,
+    } = req.body;
+
+    const prompt = buildSenaryoPrompt({
+      senaryoAciklamasi,
+      isletmeBaglami,
+      nakitAkisiOzeti,
+      yaklasanIslemler,
+      tahsilatlar,
+      hesaplananSenaryoSonucu,
+    });
+    const text = await callGemini(prompt, { opKey: 'senaryo', temperature: 0.4 });
     const json = safeParseJson(text);
     if (!json) return res.status(502).json({ error: 'AI yanıtı işlenemedi.' });
 
+    const aksiyonlar = Array.isArray(json.aksiyonlar)
+      ? json.aksiyonlar.map(String).slice(0, 4)
+      : [];
+
     return res.json({
-      bulgular: Array.isArray(json.bulgular) ? json.bulgular.map(String) : [],
-      oneri: String(json.oneri || ''),
+      senaryoYorumu: String(json.senaryoYorumu || ''),
+      nakitEtkisi: String(json.nakitEtkisi || ''),
+      kritikNokta: String(json.kritikNokta || ''),
+      aksiyonlar,
+      kisaSonuc: String(json.kisaSonuc || ''),
+      bulgular: [
+        json.senaryoYorumu,
+        json.nakitEtkisi,
+        json.kritikNokta,
+      ].filter(Boolean).map(String),
+      oneri: [aksiyonlar.join(' '), json.kisaSonuc].filter(Boolean).join(' '),
     });
   } catch (e) {
     console.error('[/gemini/senaryo]', e.message);

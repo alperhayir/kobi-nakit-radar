@@ -43,8 +43,8 @@ export async function getChatResponse({ hesaplamaMotoruSonuclari, chatHistory, s
 }
 
 // ── 3) Senaryo Analizi ────────────────────────────────────────────────
-export async function getSenaryoAnalizi({ senaryoAciklamasi, projeksiyonJson, yeniProjeksiyonJson }) {
-  return apiPost("/api/gemini/senaryo", { senaryoAciklamasi, projeksiyonJson, yeniProjeksiyonJson });
+export async function getSenaryoAnalizi(senaryoBaglami) {
+  return apiPost("/api/gemini/senaryo", senaryoBaglami);
 }
 
 // ── 4) Tahsilat Mesajı ────────────────────────────────────────────────
