@@ -455,11 +455,13 @@ function ProfilPaneli({ user, onClose }) {
                             <p className="text-slate-500 text-[11px]">Google hesabınıza şifre ekleyerek e-posta ile de giriş yapabilirsiniz.</p>
                             <input
                               type="password" placeholder="Yeni şifre" value={googleYeniSifre}
+                              autoComplete="new-password"
                               onChange={e => setGoogleYeniSifre(e.target.value)}
                               className="w-full bg-[#071020]/80 border border-[#1E3A5F] p-3.5 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm text-white placeholder:text-slate-600"
                             />
                             <input
                               type="password" placeholder="Yeni şifre tekrar" value={googleYeniSifreTekrar}
+                              autoComplete="new-password"
                               onChange={e => setGoogleYeniSifreTekrar(e.target.value)}
                               className="w-full bg-[#071020]/80 border border-[#1E3A5F] p-3.5 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm text-white placeholder:text-slate-600"
                             />
@@ -503,16 +505,19 @@ function ProfilPaneli({ user, onClose }) {
                     <div className="space-y-2.5 pt-2 border-t border-white/8">
                       <input
                         type="password" placeholder="Mevcut şifre" value={mevcutSifre}
+                        autoComplete="current-password"
                         onChange={e => setMevcutSifre(e.target.value)}
                         className="w-full bg-[#071020]/80 border border-[#1E3A5F] p-3.5 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm text-white placeholder:text-slate-600"
                       />
                       <input
                         type="password" placeholder="Yeni şifre" value={yeniSifre}
+                        autoComplete="new-password"
                         onChange={e => setYeniSifre(e.target.value)}
                         className="w-full bg-[#071020]/80 border border-[#1E3A5F] p-3.5 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm text-white placeholder:text-slate-600"
                       />
                       <input
                         type="password" placeholder="Yeni şifre tekrar" value={yeniSifreTekrar}
+                        autoComplete="new-password"
                         onChange={e => setYeniSifreTekrar(e.target.value)}
                         className="w-full bg-[#071020]/80 border border-[#1E3A5F] p-3.5 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm text-white placeholder:text-slate-600"
                       />

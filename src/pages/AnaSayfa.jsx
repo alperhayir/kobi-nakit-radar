@@ -362,11 +362,7 @@ function DonemselAiAnaliz({ olaylar = [], isletme = {} }) {
     }
   };
 
-  React.useEffect(() => {
-    if (!sonuclar[donem]) yerelGoster(donem);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [donem]);
-
+  // Dönem değişince mevcut sonuçlar korunur; yeni analiz yalnızca butona basılınca çalışır.
   React.useEffect(() => {
     setSonuclar({});
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -446,6 +442,21 @@ function DonemselAiAnaliz({ olaylar = [], isletme = {} }) {
                   transition={{ duration: 1, repeat: Infinity, delay: i * 0.15 }}
                 />
               ))}
+            </motion.div>
+          ) : !veri ? (
+            <motion.div
+              key="bos"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="flex flex-col items-center justify-center py-8 gap-3 text-center"
+            >
+              <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center">
+                <Sparkles className="w-5 h-5 text-amber-400/60" />
+              </div>
+              <p className="text-slate-500 text-xs font-bold">
+                Dönem seçin ve <span className="text-amber-400">AI ile Analiz</span>'e basın
+              </p>
             </motion.div>
           ) : veri ? (
             <motion.div

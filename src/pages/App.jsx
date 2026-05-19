@@ -103,7 +103,7 @@ function AuthSolPanel() {
         animate={{ opacity: 1, x: 0 }}
         transition={{ delay: 0.3, duration: 0.6 }}
       >
-        <p className="text-amber-400 text-[10px] font-black uppercase tracking-widest mb-2">KOBİ FİNANS PLATFORMU</p>
+        <p className="text-amber-400 text-[10px] font-black uppercase tracking-widest mb-2">CODEABI FİNANS PLATFORMU</p>
         <h1 className="text-2xl font-black tracking-tight leading-snug text-white">
           İşletmenizi<br />
           <span className="text-amber-400">finansal olarak</span><br />
@@ -232,6 +232,7 @@ function App() {
           setResetOtp("");
           setResetNewPassword("");
           setResetNewPasswordConfirm("");
+          setEmailOtp("");
           setEmail("");
           setPassword("");
           setPasswordConfirm("");
@@ -279,7 +280,8 @@ function App() {
       // Google auth başarılı → OTP gönder
       try {
         setPendingUser(result.user);
-        setEmail(result.user.email); // OTP doğrulaması için email state'ini set et
+        setEmail(result.user.email);
+        setEmailOtp("");
         await sendOtp(result.user.email);
         setStep(2);
       } catch (otpErr) {
@@ -316,6 +318,7 @@ function App() {
       // Firebase auth başarılı → OTP gönder
       try {
         setPendingUser(result.user);
+        setEmailOtp("");
         await sendOtp(email);
         setStep(2);
       } catch (otpErr) {
@@ -524,6 +527,7 @@ function App() {
                       <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-slate-500" />
                       <input
                         type={showPassword ? "text" : "password"} placeholder="Şifre" value={password}
+                        autoComplete={isRegister ? "new-password" : "current-password"}
                         onChange={e => setPassword(e.target.value)}
                         onKeyDown={e => e.key === "Enter" && !isRegister && handleEmailSubmit()}
                         className="w-full bg-[#071020]/80 border border-[#1E3A5F] p-4 pl-11 pr-12 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm placeholder:text-slate-600"
@@ -546,6 +550,7 @@ function App() {
                         <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-slate-500" />
                         <input
                           type={showPassword ? "text" : "password"} placeholder="Şifre tekrar" value={passwordConfirm}
+                          autoComplete="new-password"
                           onChange={e => setPasswordConfirm(e.target.value)}
                           onKeyDown={e => e.key === "Enter" && handleEmailSubmit()}
                           className="w-full bg-[#071020]/80 border border-[#1E3A5F] p-4 pl-11 pr-12 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm placeholder:text-slate-600"
@@ -694,6 +699,7 @@ function App() {
                       <motion.input
                         variants={fadeUp}
                         type="password" placeholder="Yeni şifre"
+                        autoComplete="new-password"
                         value={resetNewPassword}
                         onChange={e => setResetNewPassword(e.target.value)}
                         className="w-full bg-[#071020]/80 border border-[#1E3A5F] p-4 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm placeholder:text-slate-600"
@@ -701,6 +707,7 @@ function App() {
                       <motion.input
                         variants={fadeUp}
                         type="password" placeholder="Yeni şifre tekrar"
+                        autoComplete="new-password"
                         value={resetNewPasswordConfirm}
                         onChange={e => setResetNewPasswordConfirm(e.target.value)}
                         className="w-full bg-[#071020]/80 border border-[#1E3A5F] p-4 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500/50 transition-all text-sm placeholder:text-slate-600"
