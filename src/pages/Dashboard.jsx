@@ -19,7 +19,7 @@ import { subscribeToNakitOlaylari, getIsletmeBilgileri, saveIsletmeBilgileri, en
 import { getNakitInsight, getGenelDurumAnaliz, isGeminiConfigured } from "../services/gemini";
 import { hesaplaYerelIpucu } from "../services/yerelIpucu";
 import { hesaplaYerelGenelDurum } from "../services/yerelGenelDurumAnaliz";
-import { hesaplaProjeksiyon, hesaplaFinansBaglami } from "../services/nakitTahmin";
+import { hesaplaProjeksiyon, hesaplaFinansBaglami, hesaplaIsletmeOtomatik } from "../services/nakitTahmin";
 
 const fmt = (n) =>
   new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 }).format(n);
@@ -1088,6 +1088,28 @@ export default function Dashboard({ user }) {
   const netBakiye  = totalGelir - totalGider;
   const riskScore  = totalGelir > 0 ? Math.round((totalGider / totalGelir) * 100) : 0;
 
+  const isletmeEfektif = React.useMemo(() => {
+    const { mevcutKasa, gunlukSatis } = hesaplaIsletmeOtomatik(olaylar);
+    return { ...isletme, mevcutKasa, gunlukSatis };
+  }, [isletme, olaylar]);
+
+  // İşlemler değişince Firestore'daki mevcutKasa / gunlukSatis senkronize et
+  useEffect(() => {
+    if (yukleniyor) return;
+    const { mevcutKasa, gunlukSatis } = hesaplaIsletmeOtomatik(olaylar);
+    if (mevcutKasa === isletme.mevcutKasa && gunlukSatis === isletme.gunlukSatis) return;
+
+    const timer = setTimeout(async () => {
+      try {
+        await saveIsletmeBilgileri(user.uid, { mevcutKasa, gunlukSatis });
+        setIsletme((prev) => ({ ...prev, mevcutKasa, gunlukSatis }));
+      } catch (e) {
+        console.warn("Otomatik kasa senkronu başarısız:", e);
+      }
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [olaylar, yukleniyor, user.uid, isletme.mevcutKasa, isletme.gunlukSatis]);
+
   const chartData = olaylar.reduce((acc, o) => {
     const existing = acc.find(d => d.tarih === o.tarih);
     if (existing) {
@@ -1107,12 +1129,14 @@ export default function Dashboard({ user }) {
   const activeTabId = TABS.find(t => t.path === location.pathname)?.id || "ana";
 
   const handleSaveIsletme = async (data) => {
-    setIsletme(data);
-    await saveIsletmeBilgileri(user.uid, data);
+    const { mevcutKasa, gunlukSatis } = hesaplaIsletmeOtomatik(olaylar);
+    const merged = { ...data, mevcutKasa, gunlukSatis };
+    setIsletme(merged);
+    await saveIsletmeBilgileri(user.uid, merged);
   };
 
   return (
-    <DashboardContext.Provider value={{ totalGelir, totalGider, netBakiye, riskScore, chartData, olaylar, isletme, handleSaveIsletme, yukleniyor, uid: user.uid }}>
+    <DashboardContext.Provider value={{ totalGelir, totalGider, netBakiye, riskScore, chartData, olaylar, isletme: isletmeEfektif, handleSaveIsletme, yukleniyor, uid: user.uid }}>
       <motion.div
         key="dashboard"
         className="min-h-screen bg-[#0A1628] text-white"
@@ -1235,7 +1259,7 @@ export default function Dashboard({ user }) {
 
         <main className="relative max-w-6xl mx-auto px-4 sm:px-6 py-8">
           <AnimatePresence mode="wait">
-            <Outlet context={{ user, totalGelir, totalGider, netBakiye, riskScore, chartData, olaylar, isletme, handleSaveIsletme, yukleniyor, uid: user.uid }} />
+            <Outlet context={{ user, totalGelir, totalGider, netBakiye, riskScore, chartData, olaylar, isletme: isletmeEfektif, handleSaveIsletme, yukleniyor, uid: user.uid }} />
           </AnimatePresence>
         </main>
         <FloatingFinansAsistani />
